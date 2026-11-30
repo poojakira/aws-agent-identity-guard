@@ -26,7 +26,7 @@ jobs:
           ROLE_ARN: ${{ secrets.AWS_VALIDATION_ROLE_ARN }}
         run: |
           test -n "$ROLE_ARN" || { echo "AWS_VALIDATION_ROLE_ARN is not configured"; exit 2; }
-      - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
         with:
           role-to-assume: ${{ secrets.AWS_VALIDATION_ROLE_ARN }}
           aws-region: us-east-1
