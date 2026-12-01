@@ -1,5 +1,10 @@
 # Verified Metrics
 
+## December 1, 2026 hosted main-branch verification
+
+**247 collected, 244 passed, 3 skipped, 0 failures/errors** on hosted Python 3.12 at [source `a99248bdd082`](https://github.com/poojakira/aws-agent-identity-guard/tree/a99248bdd082c833ff1d216958392cfef1890738), [CI run 46725789751](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/46725789751) and [test job 142923382287](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/46725789751/job/142923382287). This result is for the December 1 main-branch source, not the 272-pass November candidate. The November local candidate and its PARTIAL release assessment remain distinct; passing CI does not establish production readiness or field effectiveness.
+
+
 ## Portfolio and release evidence — November 18, 2026
 
 **Reviewed local candidate (not default branch): 272 passed, 3 skipped, 77.15% statement coverage; release decision PARTIAL.** Source: [`abe1c0a1e595`](https://github.com/poojakira/aws-agent-identity-guard/tree/abe1c0a1e5953b18eae762a5c41f400ff677adb2) · [assessment](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/RELEASE_ASSESSMENT.md) · [manifest](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/manifest.json) · [draft review #75](https://github.com/poojakira/aws-agent-identity-guard/pull/75).
