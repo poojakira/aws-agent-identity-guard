@@ -299,17 +299,8 @@ This demo is **mocked with [moto](https://github.com/getmoto/moto) (`@mock_aws`)
 
 [![Reviewed local candidate evidence — PARTIAL](poster/reviewed-candidate-evidence.svg)](poster/reviewed-candidate-evidence.svg)
 
-This panel matches the professional portfolio. It describes the reviewed local candidate only; the archived October research poster below remains tied to its original commit.
+This panel matches the professional portfolio. It describes the reviewed local candidate only; the superseded October poster files have been removed from the active branch; historical evidence remains in Git.
 
-## Research Poster
-
-**Security Systems / 02 — Static Security Analysis of AWS IAM Policies for AI Workload Identities**
-
-[![Research poster](poster/poster.png)](poster/poster_36x48.pdf)
-
-> Technical research poster (36 x 48 in). Click the image for the print-resolution **[PDF](poster/poster_36x48.pdf)**.
-> Poster measurements are dated snapshots at their printed commits. Use the repository evidence files for newer results; do not read the poster as a verification of the latest `main`.
-> Every metric on it is evidence-backed; historical/projected numbers are labeled and separated from current results.
 <!-- security-systems-poster -->
 
 ## License
