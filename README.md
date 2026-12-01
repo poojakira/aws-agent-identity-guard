@@ -295,6 +295,12 @@ An additive, illustrative demo lives under [`examples/delegated_credentials/`](e
 This demo is **mocked with [moto](https://github.com/getmoto/moto) (`@mock_aws`) — it does not call live AWS.** It is illustrative only and does not change the fact that the core tool is a static IAM linter. Verified: 6 tests passed with moto 5.2.3 / boto3 1.43.103. See [`examples/delegated_credentials/README.md`](examples/delegated_credentials/README.md) for details.
 
 <!-- security-systems-poster -->
+## Reviewed candidate evidence poster (November 18, 2026)
+
+[![Reviewed local candidate evidence — PARTIAL](poster/reviewed-candidate-evidence.svg)](poster/reviewed-candidate-evidence.svg)
+
+This panel matches the professional portfolio. It describes the reviewed local candidate only; the archived October research poster below remains tied to its original commit.
+
 ## Research Poster
 
 **Security Systems / 02 — Static Security Analysis of AWS IAM Policies for AI Workload Identities**
