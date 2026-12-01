@@ -5,19 +5,25 @@
 > Static analysis for AWS IAM policies used by AI agents and tool executors — flag over-privileged, escalation-prone, and audit-tampering grants before deployment.
 
 [![CI](https://github.com/poojakira/aws-agent-identity-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/poojakira/aws-agent-identity-guard/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-244%20passing-brightgreen)](VERIFIED_METRICS.md)
+[![Tests](https://img.shields.io/badge/tests-244%20Oct%202026%20CI-brightgreen)](VERIFIED_METRICS.md)
 [![Rules](https://img.shields.io/badge/rules-25-blue)](VERIFIED_METRICS.md)
 [![License: Proprietary](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
 
 Maintainer: Pooja Kiran ([@poojakira](https://github.com/poojakira)).
 
-Portfolio: [Pooja Kiran Security Engineering Portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/).
+Portfolio: [Pooja Kiran — Technical Program Management, Engineering & AI Research](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/).
 
 ## Overview
 
 `aws-agent-identity-guard` reads IAM policy JSON (identity, trust, and permission-boundary) and produces reviewable findings for the agent-specific risk patterns that turn overbroad cloud permissions into real actions — invoking Lambda, assuming roles, changing Bedrock/SageMaker control-plane resources, reading secrets, or disabling audit trails. It is a static linter: no AWS calls in default mode, zero runtime dependencies for local-file scanning, and an optional live account scan when installed with `boto3`.
 
-## Latest inspected hosted CI (2026-10-13)
+## Portfolio and release evidence — November 18, 2026
+
+**Reviewed local candidate (not default branch): 272 passed, 3 skipped, 77.15% statement coverage; release decision PARTIAL.** Source: [`abe1c0a1e595`](https://github.com/poojakira/aws-agent-identity-guard/tree/abe1c0a1e5953b18eae762a5c41f400ff677adb2) · [assessment](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/RELEASE_ASSESSMENT.md) · [manifest](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/manifest.json) · [draft review #75](https://github.com/poojakira/aws-agent-identity-guard/pull/75).
+
+The three candidate skips concern the absent legacy TestRulesModule API, not AWS credentials. The candidate implements 24 static checks and one additional live-context check; static findings do not establish effective permissions or exploitability. This is the portfolio/resume snapshot, not a new main-branch CI result. October hosted CI and poster figures retain their original scope. No production claim.
+
+## Historical hosted CI (2026-10-13)
 
 [CI run 38462296804](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/38462296804), commit `4098ff55`: **247 collected, 244 passed, 3 skipped** on Python 3.12; 3.10/3.11/3.12, lint, security audit and synthetic performance gate succeeded. This static analysis does not establish live AWS effective permissions or production latency.
 
@@ -264,7 +270,7 @@ This tool is a static linter. It reads a file, analyzes it, and exits. There is 
 | Historical main CI | 2026-09-23, 231 passed and 3 skipped |
 | Previously cited main CI (historical) | 243 collected: 240 passed, 3 skipped; anchored to earlier HEAD `e77583a`, not current main |
 | Test command | `python -m pytest tests/ -q` |
-| Latest hosted test result | 247 collected: 244 passed, 3 skipped on [CI 38462296804](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/38462296804) (October 13, 2026); details and benchmark limits in `VERIFIED_METRICS.md` |
+| October hosted test result | 247 collected: 244 passed, 3 skipped on [CI 38462296804](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/38462296804) (October 13, 2026); details and benchmark limits in `VERIFIED_METRICS.md` |
 | Rule coverage | All 25 emitted rule IDs (AIG001–AIG021, AIG-TP001–TP003, AIG-PB001) are referenced by positive/negative tests; parser edge cases fuzzed in `tests/test_iam_parser_fuzz.py` (Hypothesis), failure modes in `tests/test_failure_modes.py` |
 | SARIF | Output validated against SARIF 2.1.0 MUST-level invariants in `tests/test_cli_output.py` |
 | Lint/format | `ruff==0.8.4 check src tests` and `ruff format --check src tests` clean |
