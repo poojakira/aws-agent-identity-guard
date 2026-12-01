@@ -17,6 +17,10 @@ Portfolio: [Pooja Kiran — Technical Program Management, Engineering & AI Resea
 
 `aws-agent-identity-guard` reads IAM policy JSON (identity, trust, and permission-boundary) and produces reviewable findings for the agent-specific risk patterns that turn overbroad cloud permissions into real actions — invoking Lambda, assuming roles, changing Bedrock/SageMaker control-plane resources, reading secrets, or disabling audit trails. It is a static linter: no AWS calls in default mode, zero runtime dependencies for local-file scanning, and an optional live account scan when installed with `boto3`.
 
+## December 1, 2026 hosted main-branch verification
+
+**247 collected, 244 passed, 3 skipped, 0 failures/errors** on hosted Python 3.12 at [source `a99248bdd082`](https://github.com/poojakira/aws-agent-identity-guard/tree/a99248bdd082c833ff1d216958392cfef1890738), [CI run 46725789751](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/46725789751) and [test job 142923382287](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/46725789751/job/142923382287). This result is for the December 1 main-branch source, not the 272-pass November candidate. The November local candidate and its PARTIAL release assessment remain distinct; passing CI does not establish production readiness or field effectiveness.
+
 ## Portfolio and release evidence — November 18, 2026
 
 **Reviewed local candidate (not default branch): 272 passed, 3 skipped, 77.15% statement coverage; release decision PARTIAL.** Source: [`abe1c0a1e595`](https://github.com/poojakira/aws-agent-identity-guard/tree/abe1c0a1e5953b18eae762a5c41f400ff677adb2) · [assessment](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/RELEASE_ASSESSMENT.md) · [manifest](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/manifest.json) · [draft review #75](https://github.com/poojakira/aws-agent-identity-guard/pull/75).
