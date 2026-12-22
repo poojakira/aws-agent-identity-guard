@@ -1,24 +1,14 @@
-"""
-aws_agent_identity_guard/remediate.py
-────────────────────────────────────────────────────────────────────────────────
-Deterministic IaC remediation generator.
+"""Deterministic, review-only IAM remediation proposals.
 
-Takes scanner findings and produces ready-to-apply IaC fixes from
-rule-keyed templates (no ML/LLM involved — output is fully deterministic):
-- Terraform HCL for IAM policy/role corrections
-- CloudFormation YAML snippets
-- Raw IAM policy JSON (fixed version)
-
-This bridges the gap between "we found a problem" and "here's the fix" —
-turning a security scanner into an infrastructure automation aid.
-
-No external AI service required. Uses rule-based templates with context
-injection. Zero cost, zero network calls, zero API keys.
+One policy object is the source of all rendered formats. Proposals never
+establish effective permissions or claim that a finding has been fixed.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -28,7 +18,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class Remediation:
-    """A generated fix for one or more findings on a single resource."""
+    """A review candidate, not an applied infrastructure change."""
 
     resource_name: str
     resource_arn: str | None
@@ -39,145 +29,65 @@ class Remediation:
     explanation: str
 
 
-# ─── Template-based remediation generators ────────────────────────────────────
+_ROLE_NAME = re.compile(r"[A-Za-z0-9_+=,.@-]{1,64}")
+_ROLE_ARN = re.compile(r"arn:aws(?:-cn|-us-gov)?:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+")
+_MODEL_ARN = re.compile(
+    r"arn:aws(?:-cn|-us-gov)?:bedrock:[a-z0-9-]+::foundation-model/[A-Za-z0-9_.:-]+"
+)
+_FUNCTION_ARN = re.compile(
+    r"arn:aws(?:-cn|-us-gov)?:lambda:[a-z0-9-]+:[0-9]{12}:function:[A-Za-z0-9_-]+"
+    r"(?::[A-Za-z0-9_-]+)?"
+)
+_SERVICE = re.compile(r"[a-z0-9.-]+\.amazonaws\.com(?:\.cn)?")
+_TAG = re.compile(r"[A-Za-z0-9_.:/=+@-]{1,256}")
+_BOUNDARY_RULES = {"AIG005", "AIG008", "AIG009", "AIG010", "AIG011"}
 
-_PASSROLE_FIX = """resource "aws_iam_role_policy" "{role_name}_passrole_scoped" {{
-  name = "passrole-scoped-to-service"
-  role = aws_iam_role.{role_name}.id
 
-  policy = jsonencode({{
-    Version = "2012-10-17"
-    Statement = [
-      {{
-        Sid    = "PassRoleToSpecificService"
-        Effect = "Allow"
-        Action = "iam:PassRole"
-        Resource = "arn:aws:iam::*:role/{role_name}-execution"
-        Condition = {{
-          StringEquals = {{
-            "iam:PassedToService" = "{target_service}"
-          }}
-        }}
-      }}
-    ]
-  }})
-}}"""
+def _matches(pattern: re.Pattern[str], value: str | None) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
 
-_BEDROCK_SCOPED_FIX = """resource "aws_iam_role_policy" "{role_name}_bedrock_invoke" {{
-  name = "bedrock-invoke-scoped"
-  role = aws_iam_role.{role_name}.id
 
-  policy = jsonencode({{
-    Version = "2012-10-17"
-    Statement = [
-      {{
-        Sid    = "InvokeSpecificModel"
-        Effect = "Allow"
-        Action = [
-          "bedrock:InvokeModel",
-          "bedrock:InvokeModelWithResponseStream"
+def _hcl_string(value: str) -> str:
+    # Quoting JSON alone is insufficient for HCL template syntax.
+    return json.dumps(value.replace("${", "$${").replace("%{", "%%{"), ensure_ascii=True)
+
+
+def _render_policy(
+    role: str, rule: str, policy: dict[str, Any]
+) -> tuple[str, str]:
+    """Render equivalent inline policies; no existing role is created."""
+    suffix = hashlib.sha256(f"{role}:{rule}".encode()).hexdigest()[:16]
+    label = f"candidate_{suffix}"
+    policy_name = f"aig-review-{suffix}"
+    encoded = json.dumps(policy, sort_keys=True, separators=(",", ":"))
+    hcl = "\n".join(
+        [
+            "# REVIEW ONLY: reconcile existing grants before applying.",
+            f'resource "aws_iam_role_policy" "{label}" {{',
+            f"  name   = {_hcl_string(policy_name)}",
+            f"  role   = {_hcl_string(role)}",
+            f"  policy = {_hcl_string(encoded)}",
+            "}",
         ]
-        Resource = "arn:aws:bedrock:*::foundation-model/{model_id}"
-      }}
-    ]
-  }})
-}}"""
-
-_LAMBDA_SCOPED_FIX = """resource "aws_iam_role_policy" "{role_name}_lambda_tools" {{
-  name = "lambda-invoke-scoped-to-tools"
-  role = aws_iam_role.{role_name}.id
-
-  policy = jsonencode({{
-    Version = "2012-10-17"
-    Statement = [
-      {{
-        Sid    = "InvokeApprovedToolFunctions"
-        Effect = "Allow"
-        Action = "lambda:InvokeFunction"
-        Resource = "arn:aws:lambda:*:*:function:agent-tool-*"
-        Condition = {{
-          StringEquals = {{
-            "aws:PrincipalTag/agent-owner" = "{owner_tag}"
-          }}
-        }}
-      }}
-    ]
-  }})
-}}"""
-
-_DENY_BOUNDARY = """resource "aws_iam_policy" "agent_permission_boundary" {{
-  name        = "AgentPermissionBoundary"
-  description = "Caps maximum permissions for AI agent roles"
-
-  policy = jsonencode({{
-    Version = "2012-10-17"
-    Statement = [
-      {{
-        Sid    = "AllowCoreAgentActions"
-        Effect = "Allow"
-        Action = [
-          "bedrock:InvokeModel",
-          "bedrock:InvokeModelWithResponseStream",
-          "lambda:InvokeFunction",
-          "s3:GetObject",
-          "s3:PutObject",
-          "logs:PutLogEvents",
-          "logs:CreateLogStream"
-        ]
-        Resource = "*"
-      }},
-      {{
-        Sid      = "DenyDangerousActions"
-        Effect   = "Deny"
-        Action   = [
-          "iam:*",
-          "sts:AssumeRole",
-          "cloudtrail:StopLogging",
-          "cloudtrail:DeleteTrail",
-          "guardduty:DeleteDetector",
-          "config:StopConfigurationRecorder",
-          "bedrock:CreateAgent",
-          "bedrock:UpdateAgent",
-          "bedrock:DeleteGuardrail",
-          "sagemaker:CreateEndpoint",
-          "ec2:CreateNetworkInterface",
-          "ec2:AuthorizeSecurityGroupEgress"
-        ]
-        Resource = "*"
-      }}
-    ]
-  }})
-}}
-
-resource "aws_iam_role" "{role_name}" {{
-  # ... existing role config ...
-  permissions_boundary = aws_iam_policy.agent_permission_boundary.arn
-}}"""
-
-_SESSION_TAGS_FIX = """resource "aws_iam_role_policy" "{role_name}_assume_with_tags" {{
-  name = "assume-role-require-session-tags"
-  role = aws_iam_role.{role_name}.id
-
-  policy = jsonencode({{
-    Version = "2012-10-17"
-    Statement = [
-      {{
-        Sid    = "AssumeWithSessionTags"
-        Effect = "Allow"
-        Action = "sts:AssumeRole"
-        Resource = "{target_role_arn}"
-        Condition = {{
-          StringLike = {{
-            "aws:RequestTag/agent-session-id" = "*"
-          }}
-          "ForAllValues:StringEquals" = {{
-            "sts:TransitiveTagKeys" = ["agent-session-id", "tenant"]
-          }}
-        }}
-      }}
-    ]
-  }})
-}}"""
+    )
+    # JSON is valid YAML 1.2 and retains every nested condition/value.
+    cfn = json.dumps(
+        {
+            "Resources": {
+                f"Candidate{suffix}": {
+                    "Type": "AWS::IAM::Policy",
+                    "Properties": {
+                        "PolicyName": policy_name,
+                        "Roles": [role],
+                        "PolicyDocument": policy,
+                    },
+                }
+            }
+        },
+        indent=2,
+        sort_keys=True,
+    )
+    return hcl, cfn
 
 
 def generate_remediations(
@@ -186,285 +96,140 @@ def generate_remediations(
     resource_arn: str | None = None,
     context: dict[str, str] | None = None,
 ) -> list[Remediation]:
-    """Generate IaC remediation code from scanner findings.
+    """Return review candidates using explicitly supplied deployment context.
 
-    This is the core deterministic remediation generator. It takes findings
-    and produces ready-to-apply Terraform HCL, CloudFormation YAML, and fixed
-    policy JSON from rule-keyed templates (no ML/LLM involved).
-
-    Parameters
-    ----------
-    findings : list[Finding]
-        Findings from scan_policy_document() or scan_trust_policy().
-    resource_name : str
-        IAM role or user name to generate fixes for.
-    resource_arn : str, optional
-        Full ARN of the resource.
-    context : dict, optional
-        Additional context for template rendering:
-        - "target_service": e.g., "bedrock.amazonaws.com"
-        - "model_id": e.g., "anthropic.claude-3-haiku-20240307-v1:0"
-        - "owner_tag": e.g., "security-team"
-        - "target_role_arn": for AssumeRole fixes
-
-    Returns
-    -------
-    list[Remediation]
-        One Remediation per addressable finding group.
+    A confirmed role ARN plus exact target resources are required to render
+    policy code. No defaults are inferred from a role name, filename or model.
+    Session tagging and permission boundaries require multi-policy review.
     """
     ctx = context or {}
-    target_service = ctx.get("target_service", "bedrock.amazonaws.com")
-    model_id = ctx.get("model_id", "anthropic.claude-3-haiku-20240307-v1:0")
-    owner_tag = ctx.get("owner_tag", "security-team")
-    target_role_arn = ctx.get("target_role_arn", "arn:aws:iam::*:role/downstream-*")
-
-    # Normalize role name for Terraform resource naming
-    tf_name = resource_name.replace("-", "_").replace(".", "_").lower()
-
+    rules = {f.rule_id for f in findings}
+    role_confirmed = (
+        _matches(_ROLE_NAME, resource_name)
+        and _matches(_ROLE_ARN, resource_arn)
+        and resource_arn is not None
+        and resource_arn.rsplit("/", 1)[-1] == resource_name
+    )
     remediations: list[Remediation] = []
-    addressed: set[str] = set()
 
-    for finding in findings:
-        if finding.rule_id in addressed:
-            continue
-
-        if finding.rule_id == "AIG004":
-            # PassRole without constraint
-            hcl = _PASSROLE_FIX.format(role_name=tf_name, target_service=target_service)
-            policy = {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Sid": "PassRoleScopedToService",
-                        "Effect": "Allow",
-                        "Action": "iam:PassRole",
-                        "Resource": f"arn:aws:iam::*:role/{resource_name}-execution",
-                        "Condition": {"StringEquals": {"iam:PassedToService": target_service}},
-                    }
-                ],
-            }
-            remediations.append(
-                Remediation(
-                    resource_name=resource_name,
-                    resource_arn=resource_arn,
-                    findings_addressed=["AIG004"],
-                    terraform_hcl=hcl,
-                    cloudformation_yaml=_to_cfn_yaml("PassRoleScoped", policy),
-                    fixed_policy_json=policy,
-                    explanation=(
-                        f"Scoped iam:PassRole to only pass roles to {target_service}. "
-                        "The agent can no longer pass arbitrary roles to arbitrary services."
-                    ),
-                )
+    def add(
+        ids: list[str], explanation: str, statement: dict[str, Any] | None = None
+    ) -> None:
+        if statement is not None and role_confirmed:
+            policy: dict[str, Any] = {"Version": "2012-10-17", "Statement": [statement]}
+            hcl, cfn = _render_policy(resource_name, ids[0], policy)
+        else:
+            policy = {}
+            hcl = "# Manual review required; no deployable policy generated."
+            cfn = hcl
+            if statement is not None:
+                explanation += " Supply the verified source role name and exact role ARN."
+        remediations.append(
+            Remediation(
+                resource_name=resource_name,
+                resource_arn=resource_arn,
+                findings_addressed=ids,
+                terraform_hcl=hcl,
+                cloudformation_yaml=cfn,
+                fixed_policy_json=policy,
+                explanation=(
+                    explanation
+                    + " Review all existing identity, trust, resource and boundary policies. "
+                    "Validate required and denied actions before deployment; no finding is "
+                    "considered fixed by this proposal."
+                ),
             )
-            addressed.add("AIG004")
+        )
 
-        elif finding.rule_id == "AIG015":
-            # Bedrock InvokeModel without model scoping
-            hcl = _BEDROCK_SCOPED_FIX.format(role_name=tf_name, model_id=model_id)
-            policy = {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Sid": "InvokeSpecificModel",
-                        "Effect": "Allow",
-                        "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-                        "Resource": f"arn:aws:bedrock:*::foundation-model/{model_id}",
-                    }
-                ],
-            }
-            remediations.append(
-                Remediation(
-                    resource_name=resource_name,
-                    resource_arn=resource_arn,
-                    findings_addressed=["AIG015"],
-                    terraform_hcl=hcl,
-                    cloudformation_yaml=_to_cfn_yaml("BedrockInvokeScoped", policy),
-                    fixed_policy_json=policy,
-                    explanation=(
-                        f"Restricted Bedrock invocation to model {model_id}. "
-                        "Prevents cost overruns from calling expensive models and "
-                        "capability escalation from accessing more powerful models."
-                    ),
-                )
+    if "AIG004" in rules:
+        target, service = ctx.get("passrole_arn"), ctx.get("target_service")
+        # PassRole is scoped to the same AWS account and partition.
+        same_account = (
+            isinstance(target, str)
+            and resource_arn is not None
+            and target.split(":")[:5] == resource_arn.split(":")[:5]
+        )
+        if _matches(_ROLE_ARN, target) and _matches(_SERVICE, service) and same_account:
+            add(
+                ["AIG004"],
+                "Candidate PassRole allow statement for the exact role and service.",
+                {
+                    "Sid": "PassRoleScopedToService",
+                    "Effect": "Allow",
+                    "Action": "iam:PassRole",
+                    "Resource": target,
+                    "Condition": {"StringEquals": {"iam:PassedToService": service}},
+                },
             )
-            addressed.add("AIG015")
-
-        elif finding.rule_id in ("AIG006", "AIG016"):
-            # Lambda/tool invoke without scoping
-            hcl = _LAMBDA_SCOPED_FIX.format(role_name=tf_name, owner_tag=owner_tag)
-            policy = {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Sid": "InvokeApprovedToolFunctions",
-                        "Effect": "Allow",
-                        "Action": "lambda:InvokeFunction",
-                        "Resource": "arn:aws:lambda:*:*:function:agent-tool-*",
-                        "Condition": {"StringEquals": {"aws:PrincipalTag/agent-owner": owner_tag}},
-                    }
-                ],
-            }
-            remediations.append(
-                Remediation(
-                    resource_name=resource_name,
-                    resource_arn=resource_arn,
-                    findings_addressed=["AIG006", "AIG016"],
-                    terraform_hcl=hcl,
-                    cloudformation_yaml=_to_cfn_yaml("LambdaToolsScoped", policy),
-                    fixed_policy_json=policy,
-                    explanation=(
-                        "Restricted Lambda invocation to functions matching agent-tool-* "
-                        f"naming convention, owned by {owner_tag}. Uses ABAC tags for "
-                        "multi-tenant isolation."
-                    ),
-                )
+        else:
+            add(
+                ["AIG004"],
+                "Supply passrole_arn for the same account and partition, and target_service.",
             )
-            addressed.add("AIG006")
-            addressed.add("AIG016")
 
-        elif finding.rule_id == "AIG017":
-            # AssumeRole without session tags
-            hcl = _SESSION_TAGS_FIX.format(role_name=tf_name, target_role_arn=target_role_arn)
-            policy = {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Sid": "AssumeWithSessionTags",
-                        "Effect": "Allow",
-                        "Action": "sts:AssumeRole",
-                        "Resource": target_role_arn,
-                        "Condition": {
-                            "StringLike": {"aws:RequestTag/agent-session-id": "*"},
-                            "ForAllValues:StringEquals": {
-                                "sts:TransitiveTagKeys": ["agent-session-id", "tenant"]
-                            },
-                        },
-                    }
-                ],
-            }
-            remediations.append(
-                Remediation(
-                    resource_name=resource_name,
-                    resource_arn=resource_arn,
-                    findings_addressed=["AIG017"],
-                    terraform_hcl=hcl,
-                    cloudformation_yaml=_to_cfn_yaml("AssumeRoleWithTags", policy),
-                    fixed_policy_json=policy,
-                    explanation=(
-                        "Required session tags (agent-session-id, tenant) for role assumption. "
-                        "Enables tracing which agent session performed downstream actions."
-                    ),
-                )
+    if "AIG015" in rules:
+        model = ctx.get("model_arn")
+        if _matches(_MODEL_ARN, model):
+            add(
+                ["AIG015"],
+                "Candidate invocation allow statement for the exact foundation model ARN.",
+                {
+                    "Sid": "InvokeSpecificModel",
+                    "Effect": "Allow",
+                    "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+                    "Resource": model,
+                },
             )
-            addressed.add("AIG017")
+        else:
+            add(["AIG015"], "Supply an exact regional foundation model ARN as model_arn.")
 
-        elif finding.rule_id in ("AIG005", "AIG008", "AIG009", "AIG010", "AIG011"):
-            # Dangerous actions — suggest permission boundary
-            hcl = _DENY_BOUNDARY.format(role_name=tf_name)
-            policy = {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Sid": "AllowCoreAgentActions",
-                        "Effect": "Allow",
-                        "Action": [
-                            "bedrock:InvokeModel",
-                            "lambda:InvokeFunction",
-                            "s3:GetObject",
-                            "s3:PutObject",
-                            "logs:PutLogEvents",
-                            "logs:CreateLogStream",
-                        ],
-                        "Resource": "*",
-                    },
-                    {
-                        "Sid": "DenyDangerousActions",
-                        "Effect": "Deny",
-                        "Action": [
-                            "iam:*",
-                            "sts:AssumeRole",
-                            "cloudtrail:StopLogging",
-                            "guardduty:DeleteDetector",
-                            "bedrock:CreateAgent",
-                            "sagemaker:CreateEndpoint",
-                            "ec2:CreateNetworkInterface",
-                        ],
-                        "Resource": "*",
-                    },
-                ],
-            }
-            addressed_rules = [
-                r
-                for r in ("AIG005", "AIG008", "AIG009", "AIG010", "AIG011")
-                if any(f.rule_id == r for f in findings)
-            ]
-            remediations.append(
-                Remediation(
-                    resource_name=resource_name,
-                    resource_arn=resource_arn,
-                    findings_addressed=addressed_rules,
-                    terraform_hcl=hcl,
-                    cloudformation_yaml=_to_cfn_yaml("AgentBoundary", policy),
-                    fixed_policy_json=policy,
-                    explanation=(
-                        "Attached a permission boundary that denies all dangerous actions "
-                        "(IAM modification, audit tampering, control-plane, network). "
-                        "The boundary caps effective permissions regardless of what identity "
-                        "policies grant. This is defense-in-depth — even if a policy is "
-                        "misconfigured, the boundary prevents escalation."
-                    ),
-                )
+    lambda_rules = sorted(rules & {"AIG006", "AIG016"})
+    if lambda_rules:
+        function, owner = ctx.get("function_arn"), ctx.get("owner_tag")
+        if _matches(_FUNCTION_ARN, function) and _matches(_TAG, owner):
+            add(
+                lambda_rules,
+                "Candidate invocation statement for the exact function and principal tag; "
+                "a principal tag alone does not establish tenant isolation.",
+                {
+                    "Sid": "InvokeApprovedToolFunction",
+                    "Effect": "Allow",
+                    "Action": "lambda:InvokeFunction",
+                    "Resource": function,
+                    "Condition": {"StringEquals": {"aws:PrincipalTag/agent-owner": owner}},
+                },
             )
-            for r in addressed_rules:
-                addressed.add(r)
+        else:
+            add(lambda_rules, "Supply exact function_arn and owner_tag; no wildcard defaults.")
 
+    if "AIG017" in rules:
+        add(
+            ["AIG017"],
+            "Review source and target role trust policies, sts:TagSession, mandatory tag "
+            "keys, permitted values and transitive-tag controls together.",
+        )
+
+    boundary_rules = sorted(rules & _BOUNDARY_RULES)
+    if boundary_rules:
+        add(
+            boundary_rules,
+            "Design a permission boundary from approved workload actions and resources. "
+            "Review resource policy grants, session principals and required availability; "
+            "a generic allowlist or deny list cannot establish least privilege.",
+        )
     return remediations
 
 
-def _to_cfn_yaml(logical_id: str, policy: dict[str, Any]) -> str:
-    """Convert a policy dict to CloudFormation YAML snippet."""
-    # Simple YAML generation without external deps
-    statements = policy.get("Statement", [])
-    lines = [
-        f"  {logical_id}Policy:",
-        "    Type: AWS::IAM::ManagedPolicy",
-        "    Properties:",
-        "      PolicyDocument:",
-        "        Version: '2012-10-17'",
-        "        Statement:",
-    ]
-    for stmt in statements:
-        lines.append(f"          - Sid: {stmt.get('Sid', '')}")
-        lines.append(f"            Effect: {stmt['Effect']}")
-        action = stmt["Action"]
-        if isinstance(action, list):
-            lines.append("            Action:")
-            for a in action:
-                lines.append(f"              - '{a}'")
-        else:
-            lines.append(f"            Action: '{action}'")
-        resource = stmt["Resource"]
-        if isinstance(resource, list):
-            lines.append("            Resource:")
-            for r in resource:
-                lines.append(f"              - '{r}'")
-        else:
-            lines.append(f"            Resource: '{resource}'")
-        if "Condition" in stmt:
-            lines.append("            Condition:")
-            lines.append("              # See fixed_policy_json for full condition block")
-    return "\n".join(lines)
-
-
 def remediate_to_json(remediations: list[Remediation]) -> str:
-    """Serialize remediations to JSON for API output or file storage."""
+    """Serialize review candidates without claiming operational remediation."""
     return json.dumps(
         [
             {
                 "resource": r.resource_name,
                 "resource_arn": r.resource_arn,
-                "findings_fixed": r.findings_addressed,
+                "findings_fixed": [],
+                "findings_addressed": r.findings_addressed,
+                "status": "review_required",
                 "explanation": r.explanation,
                 "terraform": r.terraform_hcl,
                 "cloudformation": r.cloudformation_yaml,

@@ -216,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help=(
             "Generate IaC remediation code (Terraform HCL + CloudFormation YAML) "
-            "for each finding. Outputs ready-to-apply infrastructure fixes."
+            "for review only; no changes are applied."
         ),
     )
     parser.add_argument(
@@ -335,10 +335,10 @@ def main(argv: list[str] | None = None) -> int:
         remediations = generate_remediations(findings, resource_name=role_name)
         if remediations:
             print("\n" + "=" * 70)
-            print("GENERATED REMEDIATIONS (deterministic IaC templates)")
+            print("REMEDIATION REVIEW CANDIDATES (not applied)")
             print("=" * 70)
             for r in remediations:
-                print(f"\n--- Fix for {', '.join(r.findings_addressed)} ---")
+                print(f"\n--- Review for {', '.join(r.findings_addressed)} ---")
                 print(f"Explanation: {r.explanation}")
                 print("\nTerraform HCL:")
                 print(r.terraform_hcl)
