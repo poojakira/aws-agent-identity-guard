@@ -26,7 +26,11 @@ def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _patterns(value: Any) -> list[str]:
+def _arn(value: str) -> bool:
+    return bool(re.fullmatch(r"arn:[a-z0-9-]+:[a-z0-9-]+:[a-z0-9-]*:(?:[0-9]{12})?:[!-~]+", value))
+
+
+def _patterns(value: Any, *, action: bool = False) -> list[str]:
     items = value if isinstance(value, list) else [value]
     if not 1 <= len(items) <= MAX_PATTERNS:
         raise ValueError("unsupported pattern count")
@@ -34,6 +38,8 @@ def _patterns(value: Any) -> list[str]:
         if (
             not isinstance(item, str)
             or not item
+            or (action and not re.fullmatch(r"\*|[A-Za-z0-9-]+:(?:[A-Za-z0-9]+\*?|\*)", item))
+            or (not action and item != "*" and not _arn(item))
             or len(item) > 1024
             or "\u0024{" in item
             or "?" in item
@@ -84,7 +90,7 @@ def _document(raw: str, action: str, resource: str) -> tuple[bool, bool, bool]:
             unknown = True
             continue
         try:
-            actions = _patterns(statement.get("Action"))
+            actions = _patterns(statement.get("Action"), action=True)
             resources = _patterns(statement.get("Resource"))
         except ValueError:
             unknown = True
@@ -126,7 +132,7 @@ def evaluate_supplied_layers(
         or not re.fullmatch(r"[A-Za-z0-9-]+:[A-Za-z0-9]+", action)
         or len(action) > 128
         or not isinstance(resource, str)
-        or not resource
+        or not _arn(resource)
         or len(resource) > 1024
         or any(ch in resource for ch in "*?[]")
         or "\u0024{" in resource

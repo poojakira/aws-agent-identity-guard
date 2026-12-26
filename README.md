@@ -12,6 +12,9 @@ An agent inherits the consequences of its workload identity. AWS Agent Identity 
 
 Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Engineering portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/)
 
+Static lint still reports a risky Allow when another statement denies it.
+For a concrete action and resource ARN, the [offline policy-layer evaluator](docs/BOUNDED_POLICY_EVALUATION.md) separately checks supplied unconditional identity, boundary and session policies. Explicit Deny wins. Conditions, trust and resource policies, SCPs and cross-account context require separate review. Effective permissions remain UNKNOWN.
+
 ## Design principles
 
 | Layer | Responsibility |
