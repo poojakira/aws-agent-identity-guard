@@ -6,6 +6,8 @@
 
 An agent inherits the consequences of its workload identity. AWS Agent Identity Guard analyzes supplied IAM policy JSON to identify overbroad grants, privilege-management actions, trust-policy weaknesses and audit-tampering signals. The default local-file scanner has no AWS network calls or runtime dependencies; an optional boto3-based mode reads live IAM role metadata.
 
+**Product brief:** [docs/PRODUCT.md](docs/PRODUCT.md) covers who it is for, a verified before/after review (17 findings to 0), the explicit-Deny limitation and the roadmap. Status: independent product, release assessment PARTIAL.
+
 [Architecture](#system-architecture) · [Quick start](#quick-start) · [Verification](#verification) · [Documentation](#documentation) · [License](LICENSE)
 
 Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Engineering portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/)
