@@ -2,7 +2,7 @@
 
 ## Evidence policy
 
-The checked-in synthetic benchmark defines two regression thresholds. A fresh actual run is required to claim they passed at a candidate:
+The repository makes **two performance-gate claims**:
 
 | Metric | Enforced threshold | Source |
 |---|---:|---|

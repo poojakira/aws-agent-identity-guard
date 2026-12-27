@@ -1,94 +1,246 @@
+> **READ THIS LICENSE BEFORE USING THIS REPOSITORY.** Owner-controlled new releases are subject to the [proprietary All Rights Reserved LICENSE](LICENSE): copying, modification, and redistribution require written authorization except where law or GitHub's Terms allow. Previously granted MIT rights remain valid for versions covered by that license; see the [historical license](docs/license-history/LICENSE-BEFORE-2026-10-13.txt). Third-party rights remain unaffected.
+
 # AWS Agent Identity Guard
 
-IAM Permission Engineering Studio helps cloud developers and security reviewers inspect a proposed IAM change without AWS access. Paste or upload an identity policy and optional role trust policy, invoke the real static scanners, inspect exact statement evidence, then edit and compare findings.
+**Make agent identities and cloud authorization reviewable before deployment.**
 
-**Release decision: PARTIAL.** The local browser workflow functions within its supported structural/static scope. Effective permissions, proven exploitability, authenticated multi-user hosting and deployment-specific approval remain unverified or unimplemented. Findings are review signals, not authorization decisions.
+An agent inherits the consequences of its workload identity. AWS Agent Identity Guard analyzes supplied IAM policy JSON to identify overbroad grants, privilege-management actions, trust-policy weaknesses and audit-tampering signals. The default local-file scanner has no AWS network calls or runtime dependencies; an optional boto3-based mode reads live IAM role metadata.
 
-## Try the real engine in your browser
+**Product brief:** [docs/PRODUCT.md](docs/PRODUCT.md) covers who it is for, a verified before/after review (17 findings to 0), the explicit-Deny limitation and the roadmap. Status: independent product, release assessment PARTIAL.
 
-[**Open the free Colab notebook**](https://colab.research.google.com/github/poojakira/aws-agent-identity-guard/blob/codex/local-workbench-20261116/notebooks/try_product.ipynb) · [Inspect the notebook source](notebooks/try_product.ipynb) · [Detailed architecture diagrams](docs/ARCHITECTURE.md)
+[Architecture](#system-architecture) · [Quick start](#quick-start) · [Verification](#verification) · [Documentation](#documentation) · [License](LICENSE)
 
-Sign in with a Google account, select the **free CPU runtime**, and run the setup and scenario cells. Change the scenario and run again to inspect freshly computed evidence and hashes. This is an inline, guided synthetic-data demonstration of the actual repository engine, **not a publicly hosted copy of the full web application**. No API key, paid plan, GPU, Drive mount, tunnel or cloud-resource creation is used by the notebook. Free Colab availability/limits are outside this repository's control.
+Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Engineering portfolio](https://poojakira.github.io/Pooja_Kiran_Portfolio_Website/)
 
-The setup resolves the reviewed branch to one exact SHA, checks it out and installs only minimal demo dependencies in a separate temporary environment. It starts no web server. [Testing access and limitations](docs/TRY_IT.md) distinguishes locally executed notebook checks from Colab-hosted runtime verification. Use the full local UI below for its broader supported input and workflow.
+## Design principles
 
-## Architecture
+| Layer | Responsibility |
+| --- | --- |
+| Input | Accept identity, trust and boundary policy documents. |
+| Static analysis | Apply 24 static checks; one additional check requires live role context. |
+| Review evidence | Report rule, severity, affected statement and remediation. |
+| Integration | Export text, JSON or SARIF 2.1.0 to developer and CI workflows. |
+| Decision | Return explicit exit codes for findings or invalid inputs. |
 
-[![Readable architecture overview](docs/architecture/overview.svg)](docs/architecture/overview.svg)
+## System architecture
 
-Open the [full-size overview](docs/architecture/overview.svg) or [zoomable HTML viewer](docs/index.html). See the [detailed architecture and execution sequences](docs/ARCHITECTURE.md) for exact code symbols, controls, limits, errors, cleanup, evidence and the separate guided notebook scope.
-
-## Start locally
-
-Prerequisites: Python 3.10 or newer, pip and a browser. The static engine/studio has no third-party runtime dependency, AWS credential requirement or paid-service requirement. Initial installation may download packaging tools.
-
-```sh
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-python -m aws_agent_identity_guard.studio
+```text
+Policy JSON / authorized live IAM metadata
+        |
+        v
+Bounded JSON parsing and validation
+        |
+        v
+24 static checks + 1 additional live-context check
+        |
+        v
+Statement-level findings and remediation
+        |
+        v
+Text / JSON / SARIF 2.1.0 -> CI or human review
 ```
 
-On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. Open **http://127.0.0.1:8762**. To avoid an occupied port, use `python -m aws_agent_identity_guard.studio --port 8765` and open the printed address. The service binds only to IPv4 loopback and accepts its exact origin. Stop with Ctrl+C; do not expose it through a tunnel or reverse proxy.
+The static scanner produces findings; the CI or integrating application determines whether to block deployment.
 
-## Complete a real policy review
+## Quick start
 
-1. Select **Load synthetic example**, or paste/upload a permitted identity policy. Keep credentials and secrets out of inputs.
-2. Optionally expand **Optional role trust policy** and supply trust JSON. Select **Review IAM change**.
-3. Select a finding to inspect its exact statement, source lines, rationale, remediation and supplied counter-context. The graph displays supplied statements and patterns only.
-4. Edit the policy and review again. Added/removed pattern findings link to After/Before evidence; the delta is not measured risk reduction.
-5. Export **SARIF 2.1.0**, a text review or evidence JSON. Exports contain supplied policy context, so review them before sharing. Clearing the previous review or closing the tab removes the in-memory comparison reference.
+### Install
 
-![Actual studio showing source-linked policy findings](https://raw.githubusercontent.com/poojakira/aws-agent-identity-guard/9d829ee9a65df098ba91fe4672d88bfd63788999/release-evidence/browser/desktop.png)
-
-This screenshot belongs to tested implementation source `970d1e1e3d5e65e91bd45fe16bb59725eec7b1dc`; its immutable evidence archive is not a software release.
-
-## Supported scope and uncertainty
-
-- **24 static rules:** AIG001–AIG021 and AIG-TP001–003. A separate live-context AIG-PB001 checks missing boundary presence on flagged roles; it does not run from supplied policy alone. The product-wide inventory is 25 IDs, not 25 static rules.
-- Canonical identity/trust scanners, bounded structural parsing, exact source spans, input/configuration/rule hashes and CLEAN/DIRTY/UNKNOWN provenance.
-- Upload/editor review, explicit errors, supplied-only graph, before/after comparison, safely rendered findings and schema-checked SARIF/text/JSON exports.
-- Separate CLI, optional read-only AWS collection, rule-based remediation templates and validation adapters retain their own prerequisites. The studio does not invoke AWS.
-
-Deny statements and conditions are visible context; the scanner does not evaluate their intersections with Allow, SCPs, boundaries, sessions, resource policies or service-specific applicability. Effective permissions remain **UNKNOWN**. Some canonical messages describe potential capabilities broadly; validate the actual listed actions and all applicable context before concluding a grant or exploit. No finding does not prove least privilege or safety. Boundary presence does not prove effectiveness.
-
-Each studio document is limited to 32,768 UTF-8 bytes, depth 16 and 32 statements; action/resource/principal lists have at most 64 values. The backend retains no policy database. Inputs exist in browser/backend memory; explicit exports persist on the operator's disk. The trusted host/operator remain part of the boundary.
-
-## Verification and release scope
-
-**LOCAL ONLY, historical snapshot.** The archived suite at `abe1c0a1e5953b18eae762a5c41f400ff677adb2` recorded 272 passed, 0 failed, 3 skipped, 77.15% statement coverage. The archive was generated on November 19, 2026 UTC and lists the exact commands, tooling, test window, skips and artifact hashes. Use its source SHA when citing the results. [Manifest](https://raw.githubusercontent.com/poojakira/aws-agent-identity-guard/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/manifest.json) · [Assessment](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/RELEASE_ASSESSMENT.md)
-
-The studio evaluates supplied JSON and context offline. Complete AWS authorization depends on policy intersections and request context, including organization policies, session policies, resource policies and permission boundaries. [Draft review](https://github.com/poojakira/aws-agent-identity-guard/pull/75)
-
-## Develop and verify
-
-The direct/transitive verification snapshot targets Linux x86_64/Python 3.12; wheel hashes are not locked. Runtime supports Python 3.10+. Fetch the official schema only for verification, not normal operation:
-
-```sh
-python -m pip install -r requirements-studio-test.txt
-python -m pip install -e .
-curl -fLS https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json -o /tmp/iam-sarif-schema.json
-echo 'c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e  /tmp/iam-sarif-schema.json' | sha256sum -c -
-python scripts/studio_verify.py --output /tmp/iam-studio-evidence --schema /tmp/iam-sarif-schema.json --chromium /usr/bin/chromium
+```bash
+pip install aws-agent-identity-guard
 ```
 
-The verifier needs a clean checkout and an existing Chromium at the chosen path. It runs complete regression, lint/format/type/security, actual browser/export/schema checks, build, dependency audit and the existing synthetic performance gate, then records actual commands, UTC times, outcomes and hashes outside the checkout. Existing gates remain unchanged. For focused development use `SARIF_SCHEMA_PATH=/tmp/iam-sarif-schema.json python -m pytest tests/test_studio.py`; without the schema prerequisite that schema check is skipped explicitly.
+### Usage
 
-## Documentation index
+```bash
+aws-agent-identity-guard deploy/agent-role-policy.json
+```
 
-| Task | Guide |
-|---|---|
-| Browser product, architecture, API, user/developer workflow and limits | [Studio](docs/STUDIO.md) |
-| CLI, optional live collection, remediation, failures and rollback | [Runbook](RUNBOOK.md) |
-| Threat boundaries and vulnerability reporting | [Threat model](THREAT_MODEL.md), [security](SECURITY.md) |
-| Evidence, historical metrics, branch/release state | [Evidence](docs/EVIDENCE.md), [source-scoped metrics](VERIFIED_METRICS.md), [release gates](PRODUCTION.md) |
-| Optional AWS trust/configuration and n8n template | [AWS architecture](docs/aws-architecture.md), [controls](docs/aws-security-controls.md), [n8n](integrations/N8N_WORKFLOW.md) |
-| Contribution terms and documentation audit | [Contributing](CONTRIBUTING.md), [audit ledger](docs/DOCUMENTATION_AUDIT.md) |
+#### Output
 
-Historical records retain their original sources/dates; documentary review does not establish field accuracy, live account coverage or operational approval. Main remains unchanged; active/unique branches are preserved. See the exact completed cleanup and recovery references in the evidence guide.
+```
+CRITICAL AIG002 statement=0: Wildcard service prefix 'bedrock:*' grants full Bedrock control
+  remediation: Replace bedrock:* with specific actions: bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream
+CRITICAL AIG004 statement=0: iam:PassRole without iam:PassedToService condition
+  remediation: Add Condition: {"StringEquals": {"iam:PassedToService": "bedrock.amazonaws.com"}}
+CRITICAL AIG005 statement=0: Policy grants privilege-management action: iam:AttachRolePolicy
+  remediation: Remove iam:AttachRolePolicy — agents must not modify their own permissions
+CRITICAL AIG011 statement=0: Policy grants audit-tampering action: cloudtrail:StopLogging
+  remediation: Remove cloudtrail:StopLogging — no agent should disable its audit trail
+HIGH AIG003 statement=0: Resource '*' with 12 actions creates unbounded blast radius
+  remediation: Scope Resource to specific ARNs for each action
+HIGH AIG006 statement=0: lambda:InvokeFunction without function-name scoping
+  remediation: Restrict Resource to arn:aws:lambda:REGION:ACCOUNT:function:FUNCTION_NAME
+HIGH AIG009 statement=0: SageMaker control-plane action sagemaker:CreateEndpoint in agent role
+  remediation: Remove sagemaker:CreateEndpoint or scope to specific endpoint configs
+HIGH AIG010 statement=0: Network egress modification action ec2:CreateNetworkInterface
+  remediation: Remove ec2:CreateNetworkInterface — agents should not modify network paths
+HIGH AIG014 statement=0: s3:* includes write/delete without key-prefix scoping
+  remediation: Scope to specific bucket and prefix: arn:aws:s3:::bucket/prefix/*
+```
 
-## Selected branches and recovery
+Exit code `1` means at least one high or critical finding was detected. Whether that blocks deployment is controlled by your CI policy.
 
-Only `main` and `codex/local-workbench-20261116` remain as remote branches. This cleanup retired 5 additional branches after preserving their exact tips in `archive/selected-20261118/*` annotated recovery tags and a verified private Git bundle. Unmerged/dependency changes were **not merged or certified** by retiring their branches. Existing release/deployment source references are preserved separately. Main was not rewritten or merged.
+#### Output Formats
 
-See [branch policy and restore procedure](docs/BRANCHES.md) and the generated [branch-cleanup evidence](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/manifest.json). Bots or collaborators may create later branches; the published report records the actual verification time rather than promising permanent branch counts.
+```bash
+# Human-readable (default)
+aws-agent-identity-guard policy.json
+
+# JSON for programmatic consumption
+aws-agent-identity-guard policy.json --format json
+
+# SARIF for GitHub Advanced Security
+aws-agent-identity-guard policy.json --format sarif --output results.sarif
+```
+
+### Exit Codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | No critical or high findings found by these rules |
+| 1 | Critical or high findings found |
+| 2 | Invalid input or CLI error |
+
+## Engineering reference
+
+### What It Catches: 25 rules
+
+24 rules run in static file-scan mode; AIG-PB001 additionally runs in `--live-scan` mode (it needs role metadata from the AWS API). All 25 rule IDs are emitted by the code and covered by tests.
+
+| Rule | Severity | Pattern |
+|------|----------|---------|
+| AIG001 | HIGH / CRITICAL | NotAction/NotResource in agent policies (escalates to CRITICAL for `NotAction`+`Allow`, a wildcard-equivalent grant) |
+| AIG002 | CRITICAL | Wildcard service prefix (`bedrock:*`, `s3:*`), including the `NotAction`+`Allow` complement |
+| AIG003 | HIGH | `Resource: "*"` - unbounded blast radius |
+| AIG004 | CRITICAL | `iam:PassRole` without `iam:PassedToService` condition (also evaluated on the `NotAction`+`Allow` complement) |
+| AIG005 | CRITICAL | Privilege-management / escalation actions (iam:*, policy modification, `CreateAccessKey`, `Create`/`UpdateLoginProfile`, `Put`/`AttachGroupPolicy`) |
+| AIG006 | HIGH | Tool execution (Lambda, SSM, ECS, Bedrock) without resource scoping |
+| AIG007 | MEDIUM | Sensitive data access without ABAC tags |
+| AIG008 | CRITICAL | Bedrock control-plane, agent can modify itself |
+| AIG009 | HIGH | SageMaker control-plane in a runtime role |
+| AIG010 | HIGH | Network egress modification (ENI, security groups) |
+| AIG011 | CRITICAL | Audit trail tampering (CloudTrail, GuardDuty, Config) |
+| AIG012 | MEDIUM | Excessive action breadth (>15 actions per statement) |
+| AIG013 | MEDIUM | `Resource: "*"` with zero Condition keys |
+| AIG014 | HIGH | S3 write/delete without key-prefix scoping |
+| AIG015 | MEDIUM | Bedrock InvokeModel without model-ID scoping |
+| AIG016 | HIGH | Lambda invoke without function-name scoping |
+| AIG017 | HIGH | `sts:AssumeRole` without session tag requirements |
+| AIG018 | HIGH | Database full-table access without row-level conditions |
+| AIG019 | CRITICAL | Credential-access and identity-pivot actions in Allow statements; effective permissions require review |
+| AIG020 | HIGH | Credential-access and instance-identity discovery actions; does not prove IMDS reachability |
+| AIG021 | CRITICAL | All three action categories appear; does not prove an executable chain |
+| AIG-TP001 | CRITICAL / HIGH | Wildcard principal (`*`); severity is lower when a Condition block exists because static analysis cannot prove its sufficiency |
+| AIG-TP002 | MEDIUM | AWS-principal trust without `sts:ExternalId`; advisory for third-party/shared-service delegation, not a universal cross-account requirement |
+| AIG-TP003 | MEDIUM | AWS service-principal trust without `aws:SourceArn` / `aws:SourceAccount` / `aws:SourceOrg*` scoping where supported |
+| AIG-PB001 | MEDIUM | Role with critical findings but no permission boundary (emitted only in `--live-scan` mode, where role metadata is available) |
+
+### CI Integration
+
+```yaml
+- run: pip install aws-agent-identity-guard
+- run: aws-agent-identity-guard deploy/agent-role-policy.json --format sarif --output results.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: results.sarif
+```
+
+Findings can appear inline on pull requests through GitHub Code Scanning. Critical or high findings return exit code `1`, so a workflow can use the result as a merge gate.
+
+Full workflow example:
+
+```yaml
+name: Agent IAM Lint
+on: [pull_request]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install aws-agent-identity-guard
+      - run: aws-agent-identity-guard deploy/agent-role-policy.json --format sarif --output results.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: results.sarif
+```
+
+### Live Account Scanning
+
+Scan roles in a running AWS account (requires `boto3`):
+
+```bash
+pip install 'aws-agent-identity-guard[live]'
+
+# Scan all roles
+aws-agent-identity-guard --live-scan --format json
+
+# Scan a specific agent role
+aws-agent-identity-guard --live-scan --role-name my-bedrock-agent-role
+
+# SARIF output
+aws-agent-identity-guard --live-scan --format sarif --output scan.sarif
+```
+
+### Failure Semantics
+
+This tool is a static linter. It reads a file, analyzes it, and exits. There is no persistent process, no daemon, no network listener, and no fail-open/fail-closed runtime behavior.
+
+| Exit Code | Meaning | When It Happens |
+|-----------|---------|-----------------|
+| **0** | Clean scan | No critical or high-severity findings were detected. The policy may still have medium/low findings. |
+| **1** | Findings detected | At least one critical or high-severity finding exists. In `--enforce` mode with `--live-scan`, also returned when the scan was incomplete or encountered errors. |
+| **2** | Input/CLI error | The input file does not exist, is not valid JSON, is not a JSON object, cannot be decoded as UTF-8, or the CLI was invoked with invalid arguments. The tool prints a diagnostic message to stderr/stdout and exits immediately. |
+
+**Design rationale:** Exit code 2 signals "the tool could not do its job" — the input was unusable. Exit code 1 signals "the tool did its job and found problems." CI pipelines should treat exit 2 as an infrastructure failure (fix the input), and exit 1 as a policy gate (fix the policy or accept the risk).
+
+**No fail-closed behavior:** Because this is not a runtime gatekeeper, there is no concept of "fail closed." If the tool cannot parse the input, it exits 2 and produces no findings — it does not block or allow anything. Whether a CI pipeline treats exit 2 as a blocking failure is a pipeline-configuration decision, not a tool decision.
+
+### Companion demo: delegated short-lived credentials (mocked)
+
+An additive, illustrative demo lives under [`examples/delegated_credentials/`](examples/delegated_credentials/README.md). It shows an agent exchanging an OIDC/workload-identity token for **short-lived, scoped credentials** via STS `AssumeRoleWithWebIdentity`, with `ExternalId`-based confused-deputy prevention.
+
+This demo is **mocked with [moto](https://github.com/getmoto/moto) (`@mock_aws`) — it does not call live AWS.** It is illustrative only and does not change the fact that the core tool is a static IAM linter. Verified: 6 tests passed with moto 5.2.3 / boto3 1.43.103. See [`examples/delegated_credentials/README.md`](examples/delegated_credentials/README.md) for details.
+
+### Additional Documentation
+
+- [INCIDENT_RUNBOOK.md](INCIDENT_RUNBOOK.md) - incident response for false positives and escalation patterns
+- [docs/PERFORMANCE_BASELINE.md](docs/PERFORMANCE_BASELINE.md) - scan performance baselines and regression gates
+- [benchmarks/perf_gate.py](benchmarks/perf_gate.py) - CI performance gate (p95 < 10ms, >1000 policies/sec)
+
+## Verification
+
+### December 1 hosted main-branch snapshot
+
+**247 collected, 244 passed, 3 skipped, 0 failures/errors** on hosted Python 3.12 at [source `a99248bdd082`](https://github.com/poojakira/aws-agent-identity-guard/tree/a99248bdd082c833ff1d216958392cfef1890738), [CI run 46725789751](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/46725789751) and [test job 142923382287](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/46725789751/job/142923382287). This result is for the December 1 main-branch source, not the 272-pass November candidate. The November local candidate and its PARTIAL release assessment remain distinct; passing CI does not establish production readiness or field effectiveness.
+
+### November 18 reviewed candidate
+
+**Reviewed local candidate (not default branch): 272 passed, 3 skipped, 77.15% statement coverage; release decision PARTIAL.** Source: [`abe1c0a1e595`](https://github.com/poojakira/aws-agent-identity-guard/tree/abe1c0a1e5953b18eae762a5c41f400ff677adb2) · [assessment](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/RELEASE_ASSESSMENT.md) · [manifest](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/manifest.json) · [draft review #75](https://github.com/poojakira/aws-agent-identity-guard/pull/75).
+
+The reviewed candidate is separate from the default-branch snapshot. The evidence establishes the specific tested behavior, not production scale or field effectiveness.
+
+## Integration boundaries
+
+This is a static linter, not a runtime enforcement service or an AWS effective-permissions evaluator. Static findings are review signals; full Deny/SCP/boundary/session/resource-policy interaction and exploitability are not established. Live mode requires authorized AWS access. The three November candidate skips concern the absent legacy TestRulesModule API, not AWS credentials.
+
+## Documentation
+
+[Threat model](THREAT_MODEL.md) · [Runbook](RUNBOOK.md) · [Product validation](PRODUCT_VALIDATION.md) · [Verified metrics](VERIFIED_METRICS.md) · [Production considerations](PRODUCTION.md)
+
+- [Complete historical README at the original commit](https://github.com/poojakira/aws-agent-identity-guard/blob/97a83dade38a38fab8e80c93a257a2c4f6cc8f21/README.md) — earlier test snapshots, audit history, integration examples and maintenance notes.
+- [Reviewed-candidate evidence graphic](poster/reviewed-candidate-evidence.svg) — archived visual evidence, not a current-branch measurement.
+- [Security policy](SECURITY.md) · [Contribution guidance](CONTRIBUTING.md)
+
+## Security and credentials
+
+Use your own authorized credentials and keep secrets outside Git. Use local ignored environment files or a secret manager; commit only empty or placeholder templates. Revoke or rotate any exposed credential at its provider before removing it from source and history.
+
+## License
+
+Proprietary / All Rights Reserved. See [LICENSE](LICENSE) and the prior-license history referenced above.

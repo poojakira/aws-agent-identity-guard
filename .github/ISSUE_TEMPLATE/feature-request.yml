@@ -1,0 +1,20 @@
+name: Feature request
+description: A capability you need that does not exist.
+labels: ["triage", "feature-request"]
+body:
+  - type: markdown
+    attributes:
+      value: "Describe the problem first. Do not include real AWS account IDs, role ARNs or policies that reveal internal resource names."
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today, and why does it matter?
+    validations: {required: true}
+  - type: textarea
+    id: current
+    attributes: {label: What you do today instead}
+    validations: {required: true}
+  - type: textarea
+    id: suggestion
+    attributes: {label: Suggested solution (optional)}

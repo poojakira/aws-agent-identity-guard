@@ -1,0 +1,36 @@
+name: Problem report
+description: Something did not work, or the documentation was wrong.
+labels: ["triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not include real AWS account IDs, role ARNs or policies that reveal internal resource names. Use synthetic or placeholder values."
+  - type: dropdown
+    id: category
+    attributes:
+      label: What kind of problem?
+      options: [Documentation gap, Configuration problem, Integration limitation, Usability issue, Reliability defect, Wrong result]
+    validations: {required: true}
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, language version, commit (git rev-parse --short HEAD)
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: Steps to reproduce}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: Expected behavior}
+    validations: {required: true}
+  - type: textarea
+    id: actual
+    attributes: {label: Actual behavior}
+    validations: {required: true}
+  - type: dropdown
+    id: workaround
+    attributes:
+      label: Workaround available?
+      options: ["Yes", "No"]
