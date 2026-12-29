@@ -15,6 +15,8 @@ Maintainer: [Pooja Kiran](https://github.com/poojakira) · [Engineering portfoli
 Static lint still reports a risky Allow when another statement denies it.
 For a concrete action and resource ARN, the [offline policy-layer evaluator](docs/BOUNDED_POLICY_EVALUATION.md) separately checks supplied unconditional identity, boundary and session policies. Explicit Deny wins. Conditions, trust and resource policies, SCPs and cross-account context require separate review. Effective permissions remain UNKNOWN.
 
+[Why prioritize finding accuracy over rule count?](docs/PRODUCT.md#investment-decision)
+
 ## Design principles
 
 | Layer | Responsibility |

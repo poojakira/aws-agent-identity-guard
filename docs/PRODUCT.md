@@ -40,7 +40,7 @@ Keep a risky Allow visible even when a separate Deny may constrain it. This cost
 
 For a specific action and resource ARN, the [offline evaluator](BOUNDED_POLICY_EVALUATION.md) combines unconditional identity grants and intersects supplied boundary and session layers. A matching supported Deny wins. Unsupported conditions, negative selectors and malformed documents yield UNKNOWN unless a supported Deny settles the request. No resource-policy grants, organizational policies, live principal context or service-specific rules are discovered. Effective permissions stay UNKNOWN even when the subset grants access.
 
-In the negative control, lint flags `iam:PassRole` (AIG004 and AIG005) while the evaluator returns EXPLICIT_DENY for the matching request under `Deny iam:*`. Keep the lint signal and inspect the real policy set. Stop automated approval on an invalid file, an incomplete review or unknown context. Require a human decision on unresolved findings. The static CLI can return zero on structurally incomplete objects, so validate policy structure separately. Only live mode uses `--enforce` for incomplete scans.
+In the negative control, lint flags `iam:PassRole` (AIG004 and AIG005) while the evaluator returns EXPLICIT_DENY for the matching request under `Deny iam:*`. Keep the lint signal and inspect the real policy set. Stop automated approval on an invalid file, an incomplete review or unknown context. Require a human decision on unresolved findings. The static CLI rejects missing or empty statements and malformed selectors with exit 2. Validate full IAM grammar separately. Only live mode uses `--enforce` for incomplete scans.
 
 Reproduce with `python -m pytest tests/test_product_workflow.py tests/test_policy_layers.py tests/test_cli_output.py tests/test_enforce_mode.py`. The example changes several permissions at once. Validate each change against intended workloads before rollout to avoid disrupting legitimate tasks.
 
@@ -64,7 +64,7 @@ Reproduce with `python -m pytest tests/test_product_workflow.py tests/test_polic
 | Deny-aware review (PR #84) | False findings on policies with explicit Deny | Separate offline API in this revision | Preserve review signals without assuming deployed access |
 | Suppression with justification | Reviewers need to record accepted risks | Planned | Needed before CI blocking at scale |
 | Organization SCP and deployed boundary evaluation | Static view lacks complete account context | Deferred | Needs real account context |
-| Full effective-permission evaluation | n/a | Out of scope | Use AWS IAM Access Analyzer |
+| Full effective-permission evaluation | n/a | Out of scope | Review the deployed context in AWS |
 
 ## Measures
 
@@ -80,3 +80,34 @@ Proposed field measures include median reviewer time, actionable findings per re
 ## Feedback
 
 Open an issue. Do not paste real account IDs, role ARNs or policies that reveal internal resource names; replace them with placeholders. Report vulnerabilities privately as described in [SECURITY.md](../SECURITY.md).
+
+## Investment decision
+
+**Improve accuracy before adding rules.** A reviewer needs to distinguish a risky statement from an available permission. The proposal below uses risk and reviewer effort because reach and adoption have no measured baseline. The maintainer would own prioritization. A security reviewer should approve any change to suppression.
+
+![IAM review investment decision](decision.svg)
+
+Snapshot on December 29, 2026. [PR #84](https://github.com/poojakira/aws-agent-identity-guard/pull/84) was open at [8ac2af1](https://github.com/poojakira/aws-agent-identity-guard/tree/8ac2af1df2f81acce31c16e7f47ba2485de7ad5b). [Workflow tests](../tests/test_product_workflow.py) and [layer tests](../tests/test_policy_layers.py) describe different decisions. The evaluator remains a candidate until merged.
+
+| Choice | Value and cost | Gate or reason to wait |
+| --- | --- | --- |
+| First, improve decision accuracy | Preserve evidence for security reviewers. Moderate effort to adjudicate paired cases. High confidence in the documented disagreement, unknown frequency. | Retain every risky finding under a matching Deny, conditional Deny, wrong resource and missing context. Reject automatic suppression on UNKNOWN. Review misses before expansion. |
+| Next, test justified exceptions | Could reduce repeat triage. Moderate workflow effort and low demand confidence. | Require a scoped reason, owner, expiry, audit history and automatic reopening when the policy changes. Never erase the original result. |
+| Defer wider policy context | Better inputs could help platform teams. High integration cost and risk of incomplete account snapshots. | Require authorized data collection, freshness checks and an incomplete-context state first. |
+| Add rules selectively | A new rule can close a demonstrated gap or add review noise. Confidence depends on paired positive and benign controls. | Require reproducible missed risks and review cost per additional actionable finding. |
+
+Use [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html) for AWS policy grammar, best-practice validation and custom policy checks against security standards. Compare API request charges, integration effort and reviewer time before funding a duplicate check. Local lint can run without AWS credentials. Its action catalog requires maintenance against the official [Bedrock](https://docs.aws.amazon.com/service-authorization/latest/reference/list_bedrock.html) and [SageMaker](https://docs.aws.amazon.com/service-authorization/latest/reference/list_sagemaker.html) IAM names. SDK runtime service names can differ.
+
+### Proposed reviewer pilot
+
+Have two reviewers independently label synthetic Allow and Deny pairs before seeing results. Resolve disagreements separately. Alternate the order of static and contextual views, retaining unresolved cases. The proposed security lead reviews each release candidate. Field baselines are **Not measured**. Set targets after the pilot. Any known risk silently suppressed blocks rollout regardless of speed.
+
+| Measure from adjudication log | Calculation | Decision |
+| --- | --- | --- |
+| False-positive rate | Benign cases flagged / all benign cases | Tune rule specificity |
+| Manual review share | Findings escalated / findings reviewed | Prioritize missing explanations |
+| Investigation time | Median active minutes to disposition, reporting abandoned cases separately | Assess workflow cost |
+| Remediation effectiveness | Accepted fixes passing risk and workload retests / attempted fixes | Revise guidance |
+| Missed risks | Unflagged risky cases / all adjudicated risky cases | Hold and add a regression case |
+
+Synthetic cases cannot establish customer prevalence or realized savings.

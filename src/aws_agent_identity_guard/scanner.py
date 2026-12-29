@@ -62,12 +62,11 @@ TOOL_EXECUTION_PATTERNS = (
     "ecs:StartTask",
     "bedrock:InvokeModel",
     "bedrock:InvokeModelWithResponseStream",
-    "bedrock-agent:InvokeAgent",
-    "bedrock-agent-runtime:InvokeAgent",
-    "bedrock-agent-runtime:Retrieve",
-    "bedrock-agent-runtime:RetrieveAndGenerate",
-    "sagemaker-runtime:InvokeEndpoint",
-    "sagemaker-runtime:InvokeEndpointAsync",
+    "bedrock:InvokeAgent",
+    "bedrock:Retrieve",
+    "bedrock:RetrieveAndGenerate",
+    "sagemaker:InvokeEndpoint",
+    "sagemaker:InvokeEndpointAsync",
     "execute-api:Invoke",
 )
 
@@ -290,8 +289,11 @@ _DANGEROUS_ACTIONS_FOR_WILDCARD_CHECK: frozenset[str] = frozenset(
         # Tool execution
         "lambda:InvokeFunction",
         "bedrock:InvokeModel",
-        "bedrock-agent:InvokeAgent",
-        "bedrock-agent-runtime:InvokeAgent",
+        "bedrock:InvokeAgent",
+        "bedrock:Retrieve",
+        "bedrock:RetrieveAndGenerate",
+        "sagemaker:InvokeEndpoint",
+        "sagemaker:InvokeEndpointAsync",
         "sts:AssumeRole",
         # Control plane
         "bedrock:CreateAgent",
@@ -620,7 +622,7 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                         "or guardrails - it can reconfigure its own capabilities "
                         "or disable safety guardrails.",
                         "Agent runtime roles should only have bedrock:InvokeModel "
-                        "and bedrock-agent-runtime:* (data plane). Move control-plane "
+                        "and specific agent invocation actions. Move control-plane "
                         "actions to a separate deployment/admin role.",
                         index,
                     )
@@ -639,7 +641,7 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                         f"Agent has SageMaker control-plane action '{action}'. "
                         "An agent that can deploy endpoints or start training jobs "
                         "could substitute a poisoned model or exfiltrate training data.",
-                        "Agent runtime should only need sagemaker-runtime:InvokeEndpoint. "
+                        "For inference, consider scoped sagemaker:InvokeEndpoint. "
                         "Move model management to a CI/CD pipeline role with "
                         "human approval gates.",
                         index,

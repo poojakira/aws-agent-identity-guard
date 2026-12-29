@@ -120,21 +120,24 @@ class TestEmptyPolicyDocument:
         findings = scan_policy_document({"Statement": []})
         assert findings == []
 
-    def test_empty_object_via_cli(self, tmp_path):
-        """CLI with empty JSON object should exit 0 (no findings)."""
-        policy_file = tmp_path / "empty_policy.json"
-        policy_file.write_text("{}", encoding="utf-8")
-
-        exit_code = main([str(policy_file)])
-        assert exit_code == 0
-
-    def test_empty_statement_via_cli(self, tmp_path):
-        """CLI with empty Statement list should exit 0 (no findings)."""
-        policy_file = tmp_path / "empty_stmts.json"
-        policy_file.write_text('{"Statement": []}', encoding="utf-8")
-
-        exit_code = main([str(policy_file)])
-        assert exit_code == 0
+    @pytest.mark.parametrize(
+        "document",
+        [
+            {},
+            {"Statement": []},
+            {"Statement": [None]},
+            {"Statement": {"Effect": "Allow", "Action": "*"}},
+            {"Statement": {"Effect": "Deny", "Action": [], "Resource": "*"}},
+            {"Statement": {"Effect": "Allow", "Action": "*", "NotAction": "*", "Resource": "*"}},
+        ],
+    )
+    def test_invalid_statement_via_cli(self, tmp_path, document, capsys):
+        policy_file = tmp_path / "invalid_policy.json"
+        policy_file.write_text(json.dumps(document), encoding="utf-8")
+        with pytest.raises(SystemExit) as error:
+            main([str(policy_file)])
+        assert error.value.code == 2
+        assert "PASS" not in capsys.readouterr().out
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

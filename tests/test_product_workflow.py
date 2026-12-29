@@ -72,3 +72,16 @@ def test_static_dashboard_matches_wildcard_fixture():
     assert _severities(actual) == Counter({"critical": 3, "high": 3, "medium": 1})
     assert Counter(labels) == Counter((finding.rule_id, finding.severity) for finding in actual)
     assert "new Date(" not in page
+
+
+def test_iam_runtime_actions_require_scoping():
+    for action in [
+        "sagemaker:InvokeEndpoint",
+        "sagemaker:InvokeEndpointAsync",
+        "bedrock:InvokeAgent",
+        "bedrock:Retrieve",
+        "bedrock:RetrieveAndGenerate",
+    ]:
+        statement = {"Effect": "Allow", "Action": action, "Resource": "*"}
+        findings = scan_policy_document({"Statement": [statement]})
+        assert any(f.rule_id == "AIG006" for f in findings), action
