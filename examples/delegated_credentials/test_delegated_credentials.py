@@ -7,8 +7,8 @@ MOCKED DEMO TESTS  ·  Gap 3
 
 Proves three properties of the delegated-credentials pattern:
 
-  (a) valid OIDC subject + correct ExternalId -> scoped temp creds w/ expiry
-  (b) missing / wrong ExternalId -> AccessDenied (confused deputy prevented)
+  (a) mock token + matching local tenant -> scoped temp creds w/ expiry
+  (b) missing / wrong tenant -> local rejection
   (c) creds are short-lived (DurationSeconds is respected in the Expiration)
 
 Run:
@@ -68,10 +68,10 @@ def _fake_aws_env(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# (a) valid OIDC subject + correct ExternalId -> scoped temp creds with expiry
+# (a) mock token + matching local tenant -> scoped temp creds with expiry
 # ---------------------------------------------------------------------------
 @mock_aws
-def test_valid_oidc_and_external_id_returns_scoped_temp_creds():
+def test_mock_exchange_returns_temporary_credentials():
     creds = assume_role_for_agent(
         role_arn=ROLE_ARN,
         web_identity_token=MOCK_TOKEN,
@@ -94,10 +94,10 @@ def test_valid_oidc_and_external_id_returns_scoped_temp_creds():
 
 
 # ---------------------------------------------------------------------------
-# (b) missing / wrong ExternalId -> AccessDenied (confused deputy prevented)
+# (b) missing / wrong tenant -> local rejection
 # ---------------------------------------------------------------------------
 @mock_aws
-def test_wrong_external_id_denied_confused_deputy_prevented():
+def test_wrong_external_id_rejected_locally():
     with pytest.raises(ConfusedDeputyError) as excinfo:
         assume_role_for_agent(
             role_arn=ROLE_ARN,
@@ -111,7 +111,7 @@ def test_wrong_external_id_denied_confused_deputy_prevented():
 
 
 @mock_aws
-def test_missing_external_id_denied_confused_deputy_prevented():
+def test_missing_external_id_rejected_locally():
     with pytest.raises(ConfusedDeputyError) as excinfo:
         assume_role_for_agent(
             role_arn=ROLE_ARN,
@@ -182,14 +182,13 @@ def test_longer_duration_produces_later_expiry_than_short_duration():
 
 
 # ---------------------------------------------------------------------------
-# Supporting: the trust policy carries the ExternalId condition + OIDC pins.
+# Supporting: web identity and third-party trust are separate.
 # ---------------------------------------------------------------------------
-def test_trust_policy_pins_oidc_subject_audience_and_external_id():
+def test_trust_policy_pins_oidc_subject_and_audience():
     policy = build_web_identity_trust_policy(
         oidc_provider_arn=OIDC_PROVIDER,
         oidc_audience="sts.amazonaws.com",
         allowed_subject=ALLOWED_SUBJECT,
-        external_id=EXTERNAL_ID,
     )
     stmt = policy["Statement"][0]
     assert stmt["Action"] == "sts:AssumeRoleWithWebIdentity"
@@ -198,5 +197,13 @@ def test_trust_policy_pins_oidc_subject_audience_and_external_id():
     host = "token.actions.githubusercontent.com"
     assert cond[f"{host}:aud"] == "sts.amazonaws.com"
     assert cond[f"{host}:sub"] == ALLOWED_SUBJECT
-    # The confused-deputy control:
+    assert "sts:ExternalId" not in cond
+
+
+def test_external_id_is_bound_to_third_party_assume_role():
+    policy = _mod.build_third_party_trust_policy(ROLE_ARN, EXTERNAL_ID)
+    stmt = policy["Statement"][0]
+    assert stmt["Action"] == "sts:AssumeRole"
+    assert stmt["Principal"] == {"AWS": ROLE_ARN}
+    cond = stmt["Condition"]["StringEquals"]
     assert cond["sts:ExternalId"] == EXTERNAL_ID

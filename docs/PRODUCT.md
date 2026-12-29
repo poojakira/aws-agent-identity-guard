@@ -1,12 +1,12 @@
 # Product Brief: AWS Agent Identity Guard
 
-*Reviewed December 25, 2026 against `main` (`6c021f5`). Independent product, not commercially released. Latest reviewed release assessment: **PARTIAL**.*
+**Review broad grants before approving an agent role.** In one controlled review, I reduced the scanner output from **17 findings to zero** by changing the example policy. The remaining question is which actions the deployed role could perform. That requires account context.
+
+Independent project. Release assessment **PARTIAL**. The December 25 workflow below used `6c021f5`. The separate offline evaluator is described for this revision.
 
 ## Problem
 
-An AI agent on AWS acts with the permissions of its IAM role. Agent roles are often written quickly and broadly (`bedrock:*`, `Resource: "*"`, `iam:PassRole`), and nobody reviews them the way they would review a human admin role. A single overbroad statement can let an agent escalate its own privileges, read every secret, or stop audit logging.
-
-**Evidence:** the risky patterns the scanner checks for are documented AWS privilege-escalation paths. How often they appear in real agent roles has **not** been measured; the repository's real-world corpus is a small set of public examples, not a survey.
+A role intended for model inference can also contain broad data access or privilege management permissions. Reviewers need the affected statement, why it matters and a way to check a narrower replacement. The frequency of these patterns in deployed roles is unknown.
 
 ## Intended users
 
@@ -16,7 +16,7 @@ An AI agent on AWS acts with the permissions of its IAM role. Agent roles are of
 | Security reviewer | Review agent roles in pull requests with consistent rules | Manual review against a checklist |
 | Platform team | Block risky agent roles in CI | Custom scripts, policy-as-code tools |
 
-These are intended users. No external organization is known to use the tool.
+External adoption has not been measured.
 
 ## Where it fits and where it does not compete
 
@@ -32,11 +32,17 @@ It is a static reviewer for agent-specific risks. It does not replace AWS IAM Ac
 | 4. Rerun | same command | Exit 0; **0 findings** |
 | 5. Export for CI | `--format sarif` | SARIF 2.1.0, one result per finding |
 
-`tests/test_product_workflow.py` pins steps 1, 3 and 4, so this table cannot drift from scanner behavior.
+`tests/test_product_workflow.py` pins steps 1, 3 and 4, and checks the severity distribution and statement references.
 
-## Known limitation found during this review
+## Why the two review paths can disagree
 
-The scanner evaluates each `Allow` statement independently. A policy that allows `iam:PassRole` and also has `Deny iam:*` is still reported for PassRole (AIG004, AIG005), even though the Deny wins in AWS. This is consistent with the README's statement that it is not an effective-permissions evaluator, but it produces findings a reviewer must dismiss by hand. The test `test_explicit_deny_is_not_evaluated_statically` pins this behavior. Draft PR #84 proposes a conservative policy-layer evaluator with deny precedence; it is unmerged.
+Keep a risky Allow visible even when a separate Deny may constrain it. This costs reviewer time but prevents incomplete context from hiding an actionable grant. The [static scanner](../src/aws_agent_identity_guard/scanner.py) checks patterns without credentials. It can flag `NotAction` and `NotResource` and inspect condition structure. It cannot compute their full meaning. A trust document needs the separate `scan_trust_policy` function. The optional live scanner needs AWS credentials and can check boundary presence. Presence does not establish protection.
+
+For a specific action and resource ARN, the [offline evaluator](BOUNDED_POLICY_EVALUATION.md) combines unconditional identity grants and intersects supplied boundary and session layers. A matching supported Deny wins. Unsupported conditions, negative selectors and malformed documents yield UNKNOWN unless a supported Deny settles the request. No resource-policy grants, organizational policies, live principal context or service-specific rules are discovered. Effective permissions stay UNKNOWN even when the subset grants access.
+
+In the negative control, lint flags `iam:PassRole` (AIG004 and AIG005) while the evaluator returns EXPLICIT_DENY for the matching request under `Deny iam:*`. Keep the lint signal and inspect the real policy set. Stop automated approval on an invalid file, an incomplete review or unknown context. Require a human decision on unresolved findings. The static CLI can return zero on structurally incomplete objects, so validate policy structure separately. Only live mode uses `--enforce` for incomplete scans.
+
+Reproduce with `python -m pytest tests/test_product_workflow.py tests/test_policy_layers.py tests/test_cli_output.py tests/test_enforce_mode.py`. The example changes several permissions at once. Validate each change against intended workloads before rollout to avoid disrupting legitimate tasks.
 
 ## Requirements
 
@@ -46,18 +52,18 @@ The scanner evaluates each `Allow` statement independently. A policy that allows
 | F2 | Flag weak trust policies and permission-boundary gaps | Met: AIG-TP001–003, AIG-PB001 |
 | F3 | Point each finding at the statement that caused it | Met for statement-level rules; policy-level combination rules have no single index |
 | F4 | Machine-readable output for CI | Met: JSON and SARIF 2.1.0; exit codes |
-| F5 | Account for explicit Deny | **Not met** (see limitation) |
+| F5 | Account for explicit Deny | Supported in the bounded evaluator only. Lint retains the Allow finding. |
 | S1 | Never require AWS credentials for static review | Met |
-| S2 | Fail on incomplete scans when asked | Met: `--enforce` |
+| S2 | Fail on incomplete scans when asked | Live mode only with `--enforce` |
 
 ## Roadmap
 
 | Item | Problem | State | Rationale |
 | --- | --- | --- | --- |
 | Before/after workflow example and regression test | Users could not see a complete fix cycle | **Shipped (this change)** | Shows remediation value, not just detection |
-| Deny-aware review (PR #84) | False findings on policies with explicit Deny | Under review (draft) | Highest reviewer-time cost found in this review |
+| Deny-aware review (PR #84) | False findings on policies with explicit Deny | Separate offline API in this revision | Preserve review signals without assuming deployed access |
 | Suppression with justification | Reviewers need to record accepted risks | Planned | Needed before CI blocking at scale |
-| Organization SCP and permission-boundary intersection | Static view ignores layered controls | Deferred | Needs real account context |
+| Organization SCP and deployed boundary evaluation | Static view lacks complete account context | Deferred | Needs real account context |
 | Full effective-permission evaluation | n/a | Out of scope | Use AWS IAM Access Analyzer |
 
 ## Measures
@@ -68,6 +74,8 @@ The scanner evaluates each `Allow` statement independently. A policy that allows
 | Test suite | 247 passed, 3 skipped (legacy module) | Local, Python 3.12, December 25, 2026 |
 | False-positive rate on real agent roles | Not measured | Needs a labelled corpus |
 | Review time saved | Not measured | Needs users |
+
+Proposed field measures include median reviewer time, actionable findings per reviewed finding, false-positive rate on labeled cases, remediation completion, policy review coverage and incomplete reviews per attempt. No field baseline has been established.
 
 ## Feedback
 

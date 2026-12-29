@@ -2,7 +2,7 @@
 
 # AWS Agent Identity Guard
 
-**Make agent identities and cloud authorization reviewable before deployment.**
+**Find risky permissions in an AWS agent role before deployment.**
 
 An agent inherits the consequences of its workload identity. AWS Agent Identity Guard analyzes supplied IAM policy JSON to identify overbroad grants, privilege-management actions, trust-policy weaknesses and audit-tampering signals. The default local-file scanner has no AWS network calls or runtime dependencies; an optional boto3-based mode reads live IAM role metadata.
 
@@ -19,7 +19,7 @@ For a concrete action and resource ARN, the [offline policy-layer evaluator](doc
 
 | Layer | Responsibility |
 | --- | --- |
-| Input | Accept identity, trust and boundary policy documents. |
+| Input | Pass identity documents to the CLI or trust documents to the trust scanner. Supply boundary documents separately to the offline evaluator. |
 | Static analysis | Apply 24 static checks; one additional check requires live role context. |
 | Review evidence | Report rule, severity, affected statement and remediation. |
 | Integration | Export text, JSON or SARIF 2.1.0 to developer and CI workflows. |
@@ -50,37 +50,20 @@ The static scanner produces findings; the CI or integrating application determin
 ### Install
 
 ```bash
-pip install aws-agent-identity-guard
+git clone https://github.com/poojakira/aws-agent-identity-guard.git
+cd aws-agent-identity-guard
+python -m pip install -e .
 ```
 
 ### Usage
 
 ```bash
-aws-agent-identity-guard deploy/agent-role-policy.json
+aws-agent-identity-guard examples/overprivileged_agent_bad.json
+# Expect exit 1. Review the findings before running the second example.
+aws-agent-identity-guard examples/overprivileged_agent_remediated.json
 ```
 
-#### Output
-
-```
-CRITICAL AIG002 statement=0: Wildcard service prefix 'bedrock:*' grants full Bedrock control
-  remediation: Replace bedrock:* with specific actions: bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream
-CRITICAL AIG004 statement=0: iam:PassRole without iam:PassedToService condition
-  remediation: Add Condition: {"StringEquals": {"iam:PassedToService": "bedrock.amazonaws.com"}}
-CRITICAL AIG005 statement=0: Policy grants privilege-management action: iam:AttachRolePolicy
-  remediation: Remove iam:AttachRolePolicy — agents must not modify their own permissions
-CRITICAL AIG011 statement=0: Policy grants audit-tampering action: cloudtrail:StopLogging
-  remediation: Remove cloudtrail:StopLogging — no agent should disable its audit trail
-HIGH AIG003 statement=0: Resource '*' with 12 actions creates unbounded blast radius
-  remediation: Scope Resource to specific ARNs for each action
-HIGH AIG006 statement=0: lambda:InvokeFunction without function-name scoping
-  remediation: Restrict Resource to arn:aws:lambda:REGION:ACCOUNT:function:FUNCTION_NAME
-HIGH AIG009 statement=0: SageMaker control-plane action sagemaker:CreateEndpoint in agent role
-  remediation: Remove sagemaker:CreateEndpoint or scope to specific endpoint configs
-HIGH AIG010 statement=0: Network egress modification action ec2:CreateNetworkInterface
-  remediation: Remove ec2:CreateNetworkInterface — agents should not modify network paths
-HIGH AIG014 statement=0: s3:* includes write/delete without key-prefix scoping
-  remediation: Scope to specific bucket and prefix: arn:aws:s3:::bucket/prefix/*
-```
+The risky fixture produces seven critical, seven high and three medium findings. The revised example removes unnecessary administration privileges and scopes data access. Zero findings on the second file means no rule matched. Check the deployed role, trust policy and account controls before approving access.
 
 Exit code `1` means at least one high or critical finding was detected. Whether that blocks deployment is controlled by your CI policy.
 
@@ -109,7 +92,7 @@ aws-agent-identity-guard policy.json --format sarif --output results.sarif
 
 ### What It Catches: 25 rules
 
-24 rules run in static file-scan mode; AIG-PB001 additionally runs in `--live-scan` mode (it needs role metadata from the AWS API). All 25 rule IDs are emitted by the code and covered by tests.
+21 identity rules apply to the file CLI and three trust rules are available through `scan_trust_policy`. AIG-PB001 additionally runs in `--live-scan` mode (it needs role metadata from the AWS API). All 25 rule IDs are emitted by the code and covered by tests.
 
 | Rule | Severity | Pattern |
 |------|----------|---------|
@@ -145,6 +128,7 @@ aws-agent-identity-guard policy.json --format sarif --output results.sarif
 - run: pip install aws-agent-identity-guard
 - run: aws-agent-identity-guard deploy/agent-role-policy.json --format sarif --output results.sarif
 - uses: github/codeql-action/upload-sarif@v3
+  if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
   with:
     sarif_file: results.sarif
 ```
@@ -169,6 +153,7 @@ jobs:
       - run: pip install aws-agent-identity-guard
       - run: aws-agent-identity-guard deploy/agent-role-policy.json --format sarif --output results.sarif
       - uses: github/codeql-action/upload-sarif@v3
+        if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
         with:
           sarif_file: results.sarif
 ```
@@ -206,9 +191,9 @@ This tool is a static linter. It reads a file, analyzes it, and exits. There is 
 
 ### Companion demo: delegated short-lived credentials (mocked)
 
-An additive, illustrative demo lives under [`examples/delegated_credentials/`](examples/delegated_credentials/README.md). It shows an agent exchanging an OIDC/workload-identity token for **short-lived, scoped credentials** via STS `AssumeRoleWithWebIdentity`, with `ExternalId`-based confused-deputy prevention.
+An additive, illustrative demo lives under [`examples/delegated_credentials/`](examples/delegated_credentials/README.md). It shows an agent exchanging an OIDC/workload-identity token for **short-lived, scoped credentials** via STS `AssumeRoleWithWebIdentity`, with audience and subject restrictions in the example trust policy. A separate third-party `AssumeRole` example illustrates the external ID condition.
 
-This demo is **mocked with [moto](https://github.com/getmoto/moto) (`@mock_aws`) — it does not call live AWS.** It is illustrative only and does not change the fact that the core tool is a static IAM linter. Verified: 6 tests passed with moto 5.2.3 / boto3 1.43.103. See [`examples/delegated_credentials/README.md`](examples/delegated_credentials/README.md) for details.
+This demo is **mocked with [moto](https://github.com/getmoto/moto) (`@mock_aws`) — it does not call live AWS.** It is illustrative only and does not change the fact that the core tool is a static IAM linter. Mock responses demonstrate expiry. They cannot establish deployed AWS authorization. See [`examples/delegated_credentials/README.md`](examples/delegated_credentials/README.md) for details.
 
 ### Additional Documentation
 
@@ -224,7 +209,7 @@ This demo is **mocked with [moto](https://github.com/getmoto/moto) (`@mock_aws`)
 
 ### November 18 reviewed candidate
 
-**Reviewed local candidate (not default branch): 272 passed, 3 skipped, 77.15% statement coverage; release decision PARTIAL.** Source: [`abe1c0a1e595`](https://github.com/poojakira/aws-agent-identity-guard/tree/abe1c0a1e5953b18eae762a5c41f400ff677adb2) · [assessment](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/RELEASE_ASSESSMENT.md) · [manifest](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/manifest.json) · [draft review #75](https://github.com/poojakira/aws-agent-identity-guard/pull/75).
+**Reviewed local candidate (not default branch): 272 passed, 3 skipped, 77.15% statement coverage; release decision PARTIAL.** Source: [`abe1c0a1e595`](https://github.com/poojakira/aws-agent-identity-guard/tree/abe1c0a1e5953b18eae762a5c41f400ff677adb2) · [assessment](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/RELEASE_ASSESSMENT.md) · [manifest](https://github.com/poojakira/aws-agent-identity-guard/blob/a396433a4070a0ddc68aa83f9b1093e87fc3224f/release-evidence/manifest.json) · [review #75](https://github.com/poojakira/aws-agent-identity-guard/pull/75).
 
 The reviewed candidate is separate from the default-branch snapshot. The evidence establishes the specific tested behavior, not production scale or field effectiveness.
 
