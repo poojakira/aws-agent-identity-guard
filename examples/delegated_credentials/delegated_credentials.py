@@ -1,38 +1,8 @@
-"""
-examples/delegated_credentials/delegated_credentials.py
-==============================================================================
-MOCKED DEMO  ·  Gap 3 — short-lived STS credentials + OIDC/workload identity
-              + confused-deputy prevention (ExternalId).
+"""Mocked OIDC exchange and a separate third-party AssumeRole trust example.
 
->>> THIS IS A MOCKED DEMO. IT DOES NOT TALK TO REAL AWS. <<<
-When run via the accompanying tests, all AWS STS calls are intercepted by
-`moto` (@mock_aws). No real AWS account, credentials, or network calls are
-used. Nothing here is a hardened production control — it is an educational,
-reproducible illustration of a *pattern* the static linter recommends.
-
-WHAT THIS DEMONSTRATES
-----------------------
-An AI agent should NOT ship a long-lived static access key. Instead it should:
-
-  1. Obtain a workload-identity / OIDC token from its runtime
-     (e.g. GitHub Actions OIDC, EKS IRSA, Kubernetes SA projected token).
-  2. Exchange that token for SHORT-LIVED, SCOPED credentials via
-     STS AssumeRoleWithWebIdentity — so the agent never holds a permanent
-     secret and the blast radius is time-boxed.
-  3. When a third party assumes a role on the agent's behalf, require an
-     `ExternalId` so a *confused deputy* cannot be tricked into using its
-     privileges for an attacker (see the AWS "confused deputy" guidance).
-
-This module keeps the two patterns explicit so the tests can prove each one.
-
-NOTE on moto fidelity: moto's STS implementation returns temporary
-credentials and honors `DurationSeconds` for the returned Expiration. moto is
-lenient about trust-policy condition enforcement, so to *demonstrably* prove
-the confused-deputy prevention we ALSO validate the ExternalId ourselves in
-`assume_role_for_agent()` before/around the STS call. This mirrors how a real
-trust policy `Condition` (`sts:ExternalId`) would reject the request server
-side with AccessDenied. Both the client-side guard (portable/testable) and the
-server-side trust-policy condition (authoritative in real AWS) are shown.
+The example checks a local tenant label before requesting temporary credentials.
+That check is application logic. It cannot establish an AWS authorization decision.
+Only the test suite and _demo wrap the exchange in moto.
 """
 
 from __future__ import annotations
@@ -72,30 +42,30 @@ class ScopedCredentials:
 
 
 class ConfusedDeputyError(PermissionError):
-    """Raised when the required ExternalId is missing or wrong.
-
-    Represents the AccessDenied a real STS trust policy would return when its
-    `sts:ExternalId` condition is not satisfied.
-    """
+    """The local tenant check or STS rejected this request."""
 
 
-# ---------------------------------------------------------------------------
-# Trust policy helper (what a *correct* agent role trust policy looks like)
-# ---------------------------------------------------------------------------
+def build_third_party_trust_policy(principal_arn: str, external_id: str) -> dict[str, Any]:
+    """Illustrate ExternalId on the separate AssumeRole operation."""
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Principal": {"AWS": principal_arn},
+                "Action": "sts:AssumeRole",
+                "Condition": {"StringEquals": {"sts:ExternalId": external_id}},
+            }
+        ],
+    }
+
+
 def build_web_identity_trust_policy(
     oidc_provider_arn: str,
     oidc_audience: str,
     allowed_subject: str,
-    external_id: str,
 ) -> dict[str, Any]:
-    """Return a trust policy that:
-
-    * only trusts the given OIDC provider (federated principal),
-    * pins the token audience (`aud`) and subject (`sub`),
-    * requires a matching `sts:ExternalId` (confused-deputy prevention).
-
-    This is the artifact an operator would attach to the agent's IAM role.
-    """
+    """Pin the OIDC provider, audience and subject in a web identity trust policy."""
     return {
         "Version": "2012-10-17",
         "Statement": [
@@ -107,7 +77,6 @@ def build_web_identity_trust_policy(
                     "StringEquals": {
                         f"{_provider_host(oidc_provider_arn)}:aud": oidc_audience,
                         f"{_provider_host(oidc_provider_arn)}:sub": allowed_subject,
-                        "sts:ExternalId": external_id,
                     }
                 },
             }
@@ -137,51 +106,20 @@ def assume_role_for_agent(
     expected_external_id: str,
     sts_client: Any | None = None,
 ) -> ScopedCredentials:
-    """Exchange an OIDC/workload-identity token for short-lived scoped creds.
+    """Apply a local tenant check, then request a temporary web identity session.
 
-    This is the core of the demo. It shows the *pattern*:
-
-      static key  ->  BAD (long-lived secret in the agent)
-      OIDC token  ->  STS AssumeRoleWithWebIdentity  ->  short-lived creds  GOOD
-
-    Confused-deputy prevention:
-        `expected_external_id` models the `sts:ExternalId` condition baked into
-        the role's trust policy. If the caller does not present the exact
-        matching `provided_external_id`, we reject with AccessDenied semantics
-        (ConfusedDeputyError) — exactly as real STS would when the trust-policy
-        condition fails. We enforce it client-side too so the behaviour is
-        deterministic and provable under moto.
-
-    Args:
-        role_arn: ARN of the agent role to assume.
-        web_identity_token: The OIDC/workload-identity JWT (mock string in demo).
-        session_name: RoleSessionName for the temporary session.
-        duration_seconds: Requested credential lifetime (STS caps this).
-        provided_external_id: ExternalId the caller presents.
-        expected_external_id: ExternalId the trust policy requires.
-        sts_client: Optional injected STS client (moto-backed in tests).
-
-    Returns:
-        ScopedCredentials with an Expiration timestamp.
-
-    Raises:
-        ConfusedDeputyError: if ExternalId is missing or does not match.
+    The two external ID arguments are local labels only. AWS web identity
+    federation does not accept ExternalId. The caller must supply trusted
+    configuration for the expected tenant label.
     """
-    # --- Confused-deputy guard (models the trust-policy sts:ExternalId cond) ---
     if not provided_external_id or provided_external_id != expected_external_id:
-        raise ConfusedDeputyError(
-            "AccessDenied: ExternalId condition not satisfied. "
-            "A confused deputy cannot assume this agent role without the "
-            "correct out-of-band ExternalId."
-        )
+        raise ConfusedDeputyError("AccessDenied: local tenant check failed before STS.")
 
     if boto3 is None and sts_client is None:  # pragma: no cover
         raise RuntimeError("boto3 not available and no sts_client injected")
 
     client = sts_client or boto3.client("sts", region_name="us-east-1")
 
-    # Real STS also enforces the ExternalId server-side via the trust policy.
-    # We pass it through so the request mirrors production shape.
     kwargs: dict[str, Any] = {
         "RoleArn": role_arn,
         "RoleSessionName": session_name,
@@ -243,7 +181,6 @@ def _demo() -> None:  # pragma: no cover - convenience entrypoint
         oidc_provider_arn=oidc_provider,
         oidc_audience="sts.amazonaws.com",
         allowed_subject="repo:poojakira/aws-agent-identity-guard:ref:refs/heads/main",
-        external_id=external_id,
     )
     print("Trust policy the agent role would carry (MOCKED demo):")
     print(json.dumps(trust, indent=2))
@@ -259,11 +196,10 @@ def _demo() -> None:  # pragma: no cover - convenience entrypoint
             expected_external_id=external_id,
         )
         print("\n[OK] Received SHORT-LIVED scoped creds (MOCKED, not real AWS):")
-        print(f"     AccessKeyId : {creds.access_key_id}")
         print(f"     Expiration  : {creds.expiration.isoformat()}")
         print(f"     short_lived : {creds.is_short_lived}")
 
-        # Wrong ExternalId -> confused deputy prevented
+        # Wrong local tenant label -> rejected before STS
         try:
             assume_role_for_agent(
                 role_arn=role_arn,
@@ -274,7 +210,7 @@ def _demo() -> None:  # pragma: no cover - convenience entrypoint
                 expected_external_id=external_id,
             )
         except ConfusedDeputyError as e:
-            print(f"\n[BLOCKED] Confused deputy prevented: {e}")
+            print(f"\n[BLOCKED] Local tenant check rejected request: {e}")
 
 
 if __name__ == "__main__":  # pragma: no cover

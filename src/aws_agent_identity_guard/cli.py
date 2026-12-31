@@ -39,10 +39,26 @@ def _unique_json_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
 def _load_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_pairs)
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise _exit_input_error(f"failed to read policy JSON: {exc}") from exc
     if not isinstance(data, dict):
         raise _exit_input_error("policy JSON must be an object")
+    statements = data.get("Statement")
+    if isinstance(statements, dict):
+        statements = [statements]
+    if not isinstance(statements, list) or not statements:
+        raise _exit_input_error("expected a nonempty Statement object or array")
+    for index, statement in enumerate(statements):
+        if not isinstance(statement, dict) or statement.get("Effect") not in ("Allow", "Deny"):
+            raise _exit_input_error(f"invalid statement or Effect at index {index}")
+        for key in ("Action", "Resource"):
+            negative = "Not" + key
+            if (key in statement) == (negative in statement):
+                raise _exit_input_error(f"expected either {key} or {negative} at index {index}")
+            value = statement.get(key, statement.get(negative))
+            items = value if isinstance(value, list) else [value]
+            if not items or any(not isinstance(v, str) or not v.strip() for v in items):
+                raise _exit_input_error(f"invalid {key} selector at index {index}")
     return data
 
 

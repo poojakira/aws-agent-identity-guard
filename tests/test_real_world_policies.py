@@ -213,7 +213,7 @@ class TestBedrockAgentDefaultOverprivileged:
 class TestSageMakerFullAccessPolicy:
     """
     Real-world pattern: Teams attach AmazonSageMakerFullAccess to agent roles
-    that only need sagemaker-runtime:InvokeEndpoint. The managed policy grants
+    that only need sagemaker:InvokeEndpoint. The managed policy grants
     sagemaker:* (including CreateEndpoint, CreateNotebookInstance) plus broad
     access to S3, ECR, EC2, Secrets Manager, and KMS.
 
@@ -588,9 +588,9 @@ class TestECSTaskRoleBedrockAgent:
                 "Action": [
                     "bedrock:InvokeModel",
                     "bedrock:InvokeModelWithResponseStream",
-                    "bedrock-agent-runtime:InvokeAgent",
-                    "bedrock-agent-runtime:Retrieve",
-                    "bedrock-agent-runtime:RetrieveAndGenerate",
+                    "bedrock:InvokeAgent",
+                    "bedrock:Retrieve",
+                    "bedrock:RetrieveAndGenerate",
                 ],
                 "Resource": "*",
             },
@@ -680,8 +680,8 @@ class TestECSTaskRoleBedrockAgent:
         """AIG006: lambda:InvokeFunction, states:StartExecution with Resource '*'."""
         findings = scan_policy_document(self.ECS_TASK_ROLE_POLICY)
         aig006 = [f for f in findings if f.rule_id == "AIG006"]
-        # Should catch: bedrock-agent-runtime:InvokeAgent, bedrock-agent-runtime:Retrieve,
-        # bedrock-agent-runtime:RetrieveAndGenerate, lambda:InvokeFunction,
+        # Should catch: bedrock:InvokeAgent, bedrock:Retrieve,
+        # bedrock:RetrieveAndGenerate, lambda:InvokeFunction,
         # states:StartExecution, states:StartSyncExecution, bedrock:InvokeModel,
         # bedrock:InvokeModelWithResponseStream
         assert len(aig006) >= 5

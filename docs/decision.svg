@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 564" role="img" aria-labelledby="title desc">
+<title id="title">Where should review effort go?</title>
+<desc id="desc">01    Start with evidence One fixture pair produced 17 then 0 findings. A quiet scan cannot establish safe access. 02    Keep the risky Allow visible Static lint still flags PassRole under a Deny. Open PR #84 adds a separate subset verdict. 03    Fund accuracy before new rules Require every known risk to remain visible. Route uncertain cases to a human reviewer. 04    Test the investment Compare review time and missed risks before adding exceptions. Field impact is unmeasured.</desc>
+<rect width="520" height="564" fill="#f5f7f8"/>
+<g font-family="Arial, sans-serif" fill="#142e40">
+<text x="24" y="33" font-weight="700" font-size="16" fill="#14685c">IAM GUARD   /   Proposed product decision</text>
+<text x="24" y="74" font-weight="700" font-size="27" fill="#142e40">Where should review effort go?</text>
+<path d="M24 98H496" stroke="#a9bfc9"/>
+<text x="24" y="126" font-weight="700" font-size="19" fill="#14685c">01    Start with evidence</text>
+<text x="24" y="152" font-weight="400" font-size="18" fill="#142e40">One fixture pair produced 17 then 0 findings.</text>
+<text x="24" y="176" font-weight="400" font-size="18" fill="#142e40">A quiet scan cannot establish safe access.</text>
+<path d="M24 200H496" stroke="#a9bfc9"/>
+<text x="24" y="228" font-weight="700" font-size="19" fill="#14685c">02    Keep the risky Allow visible</text>
+<text x="24" y="254" font-weight="400" font-size="18" fill="#142e40">Static lint still flags PassRole under a Deny.</text>
+<text x="24" y="278" font-weight="400" font-size="18" fill="#142e40">Open PR #84 adds a separate subset verdict.</text>
+<path d="M24 302H496" stroke="#a9bfc9"/>
+<text x="24" y="330" font-weight="700" font-size="19" fill="#14685c">03    Fund accuracy before new rules</text>
+<text x="24" y="356" font-weight="400" font-size="18" fill="#142e40">Require every known risk to remain visible.</text>
+<text x="24" y="380" font-weight="400" font-size="18" fill="#142e40">Route uncertain cases to a human reviewer.</text>
+<path d="M24 404H496" stroke="#a9bfc9"/>
+<text x="24" y="432" font-weight="700" font-size="19" fill="#14685c">04    Test the investment</text>
+<text x="24" y="458" font-weight="400" font-size="18" fill="#142e40">Compare review time and missed risks before</text>
+<text x="24" y="482" font-weight="400" font-size="18" fill="#142e40">adding exceptions. Field impact is unmeasured.</text>
+<text x="24" y="536" font-weight="400" font-size="15" fill="#142e40">29 Dec 2026   /   #84 · 8ac2af1   /   tests/test_product_workflow.py</text>
+</g>
+</svg>

@@ -60,3 +60,28 @@ def test_explicit_deny_is_not_evaluated_statically():
     }
     rule_ids = {f.to_dict()["rule_id"] for f in scan_policy_document(document)}
     assert {"AIG004", "AIG005"} <= rule_ids
+
+
+def test_static_dashboard_matches_wildcard_fixture():
+    import re
+
+    page = (EXAMPLES.parent / "dashboard" / "index.html").read_text(encoding="utf-8")
+    labels = re.findall(r'data-rule="(AIG[0-9]+)" data-severity="([a-z]+)"', page)
+    actual = _scan("agent_policy_wildcard.json")
+    assert len(actual) == 7
+    assert _severities(actual) == Counter({"critical": 3, "high": 3, "medium": 1})
+    assert Counter(labels) == Counter((finding.rule_id, finding.severity) for finding in actual)
+    assert "new Date(" not in page
+
+
+def test_iam_runtime_actions_require_scoping():
+    for action in [
+        "sagemaker:InvokeEndpoint",
+        "sagemaker:InvokeEndpointAsync",
+        "bedrock:InvokeAgent",
+        "bedrock:Retrieve",
+        "bedrock:RetrieveAndGenerate",
+    ]:
+        statement = {"Effect": "Allow", "Action": action, "Resource": "*"}
+        findings = scan_policy_document({"Statement": [statement]})
+        assert any(f.rule_id == "AIG006" for f in findings), action

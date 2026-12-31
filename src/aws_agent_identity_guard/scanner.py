@@ -62,12 +62,11 @@ TOOL_EXECUTION_PATTERNS = (
     "ecs:StartTask",
     "bedrock:InvokeModel",
     "bedrock:InvokeModelWithResponseStream",
-    "bedrock-agent:InvokeAgent",
-    "bedrock-agent-runtime:InvokeAgent",
-    "bedrock-agent-runtime:Retrieve",
-    "bedrock-agent-runtime:RetrieveAndGenerate",
-    "sagemaker-runtime:InvokeEndpoint",
-    "sagemaker-runtime:InvokeEndpointAsync",
+    "bedrock:InvokeAgent",
+    "bedrock:Retrieve",
+    "bedrock:RetrieveAndGenerate",
+    "sagemaker:InvokeEndpoint",
+    "sagemaker:InvokeEndpointAsync",
     "execute-api:Invoke",
 )
 
@@ -290,8 +289,11 @@ _DANGEROUS_ACTIONS_FOR_WILDCARD_CHECK: frozenset[str] = frozenset(
         # Tool execution
         "lambda:InvokeFunction",
         "bedrock:InvokeModel",
-        "bedrock-agent:InvokeAgent",
-        "bedrock-agent-runtime:InvokeAgent",
+        "bedrock:InvokeAgent",
+        "bedrock:Retrieve",
+        "bedrock:RetrieveAndGenerate",
+        "sagemaker:InvokeEndpoint",
+        "sagemaker:InvokeEndpointAsync",
         "sts:AssumeRole",
         # Control plane
         "bedrock:CreateAgent",
@@ -437,9 +439,8 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                 Finding(
                     "AIG002",
                     "critical",
-                    "Agent policy grants wildcard service or full-account actions. "
-                    "An autonomous agent with '*' can do anything including deleting "
-                    "the account's entire infrastructure.",
+                    "Wildcard service or account action in an Allow statement. "
+                    "Check the matched actions and any limits on their use.",
                     "Scope actions to the exact APIs the agent tool calls. "
                     "Use service-level wildcards only in dev environments with "
                     "a permission boundary as a safety net.",
@@ -512,9 +513,8 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                 Finding(
                     "AIG003",
                     "high",
-                    "Agent policy grants access to all resources in the account. "
-                    "Combined with tool-execution actions, this means the agent "
-                    "can invoke any Lambda, read any secret, or run tasks anywhere.",
+                    "A wildcard resource appears in this Allow statement. "
+                    "Review its actions, conditions and other applicable policies.",
                     "Bind permissions to specific ARNs or use resource tags and "
                     "conditions (aws:ResourceTag) to limit blast radius.",
                     index,
@@ -530,8 +530,7 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                     "AIG004",
                     "critical",
                     "iam:PassRole without iam:PassedToService condition. "
-                    "An agent with unconstrained PassRole can escalate privileges "
-                    "by passing a high-privilege role to any service it can invoke.",
+                    "Review which roles can be passed and which services can assume them.",
                     "Add a Condition: {StringEquals: {iam:PassedToService: "
                     "'bedrock.amazonaws.com'}} (or whichever service runs the agent). "
                     "Also restrict the Resource to specific role ARNs.",
@@ -558,9 +557,8 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                     Finding(
                         "AIG005",
                         "critical",
-                        f"Agent has privilege-management action '{action}'. "
-                        "This lets the agent modify IAM policies, create roles, "
-                        "or assume other identities - classic escalation path.",
+                        f"Privilege-management action '{action}' matched. "
+                        "Check whether this role needs the specific operation.",
                         "Separate agent runtime roles from IAM administration. "
                         "Agent runtime identities should NEVER have iam:* or "
                         "policy-modification permissions.",
@@ -580,8 +578,7 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                         "AIG006",
                         "high",
                         f"Tool execution action '{action}' targets Resource: '*'. "
-                        "The agent can invoke ANY function, endpoint, or task "
-                        "in the account - not just its intended tools.",
+                        "Check whether conditions or other policies limit the target set.",
                         "Restrict to specific ARNs: the Lambda functions, ECS tasks, "
                         "or Bedrock agents this tool is allowed to call. "
                         "Use resource tags for dynamic scoping.",
@@ -625,7 +622,7 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                         "or guardrails - it can reconfigure its own capabilities "
                         "or disable safety guardrails.",
                         "Agent runtime roles should only have bedrock:InvokeModel "
-                        "and bedrock-agent-runtime:* (data plane). Move control-plane "
+                        "and specific agent invocation actions. Move control-plane "
                         "actions to a separate deployment/admin role.",
                         index,
                     )
@@ -644,7 +641,7 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                         f"Agent has SageMaker control-plane action '{action}'. "
                         "An agent that can deploy endpoints or start training jobs "
                         "could substitute a poisoned model or exfiltrate training data.",
-                        "Agent runtime should only need sagemaker-runtime:InvokeEndpoint. "
+                        "For inference, consider scoped sagemaker:InvokeEndpoint. "
                         "Move model management to a CI/CD pipeline role with "
                         "human approval gates.",
                         index,
@@ -806,8 +803,7 @@ def scan_policy_document(document: dict[str, Any]) -> list[Finding]:
                         "AIG016",
                         "high",
                         "Lambda invoke without function-name resource scoping. "
-                        "The agent can invoke ANY Lambda in the account - including "
-                        "admin utilities, data pipelines, or credential-rotation functions.",
+                        "Review which functions this statement could cover.",
                         "Scope to the specific tool functions: "
                         "arn:aws:lambda:REGION:ACCOUNT:function:agent-tool-* "
                         "using a naming convention and wildcard suffix.",

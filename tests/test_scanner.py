@@ -485,7 +485,7 @@ class TestAIG009SageMakerControlPlane:
                 "Statement": [
                     {
                         "Effect": "Allow",
-                        "Action": "sagemaker-runtime:InvokeEndpoint",
+                        "Action": "sagemaker:InvokeEndpoint",
                         "Resource": "arn:aws:sagemaker:us-east-1:111122223333:endpoint/my-model-v2",
                     }
                 ]
