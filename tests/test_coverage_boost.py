@@ -26,21 +26,6 @@ try:
 except ImportError:
     HAS_REMEDIATE = False
 
-# Rules are defined as data/patterns inside scanner.py, not a separate rules API.
-HAS_RULES = False
-
-
-# Placeholders so the (skipped) rules-module tests below resolve at import time.
-# These are never invoked because the guarding tests are skipped when HAS_RULES
-# is False, which is always the case for the current public API.
-def get_rules():  # pragma: no cover - skipped tests only
-    raise NotImplementedError("rules module not available")
-
-
-def evaluate_rule(rule, statement):  # pragma: no cover - skipped tests only
-    raise NotImplementedError("rules module not available")
-
-
 # ===========================================================================
 # Test: Empty Statement array
 # ===========================================================================
@@ -815,31 +800,30 @@ class TestScannerEdgeCases:
 
 
 # ===========================================================================
-# Test: Rules module coverage
+# Test the public scanner contract. No separate rule registry is exposed.
 # ===========================================================================
 
 
-@pytest.mark.skipif(not HAS_RULES, reason="rules module not importable")
-class TestRulesModule:
-    """Direct tests of the rules evaluation engine."""
+class TestPublicRules:
+    @staticmethod
+    def review(action, resource):
+        statement = {"Effect": "Allow", "Action": action, "Resource": resource}
+        return scan_policy({"Version": "2012-10-17", "Statement": [statement]})
 
-    def test_get_rules_returns_list(self):
-        rules = get_rules()
-        assert isinstance(rules, list)
-        assert len(rules) >= 25  # Known: 25 rules exist
+    def test_passrole_rules_survive_case_variation(self):
+        arn = "arn:aws:iam::111122223333:role/agent-*"
+        results = self.review("IAM:passrole", arn)
+        assert {"AIG004", "AIG005"} <= {f.rule_id for f in results}
+        assert results == self.review("IAM:passrole", arn)
 
-    def test_each_rule_has_required_fields(self):
-        rules = get_rules()
-        for rule in rules:
-            assert "id" in rule or "name" in rule or hasattr(rule, "id")
+    def test_report_fields_are_actionable(self):
+        results = self.review("iam:PassRole", "*")
+        assert results
+        for finding in results:
+            assert finding.rule_id and finding.severity
+            assert finding.message.strip() and finding.remediation.strip()
+            assert finding.statement_index == 0
 
-    def test_evaluate_rule_with_safe_policy(self):
-        safe_statement = {
-            "Effect": "Allow",
-            "Action": "s3:GetObject",
-            "Resource": "arn:aws:s3:::my-bucket/prefix/*",
-        }
-        rules = get_rules()
-        if rules:
-            result = evaluate_rule(rules[0], safe_statement)
-            assert isinstance(result, bool | dict | list | type(None))
+    def test_scoped_read_does_not_trigger_passrole(self):
+        results = self.review("s3:GetObject", "arn:aws:s3:::my-bucket/prefix/*")
+        assert not {"AIG004", "AIG005"} & {f.rule_id for f in results}
