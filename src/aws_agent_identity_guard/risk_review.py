@@ -42,7 +42,8 @@ def iam_activity(iam: Any, arn: str, now: datetime) -> dict[str, Any]:
     complete = False
     error = None
     try:
-        job = iam.generate_service_last_accessed_details(Arn=arn, Granularity="SERVICE_LEVEL")["JobId"]
+        response = iam.generate_service_last_accessed_details(Arn=arn, Granularity="SERVICE_LEVEL")
+        job = response["JobId"]
         page = {}
         for _ in range(6):
             page = iam.get_service_last_accessed_details(JobId=job)
