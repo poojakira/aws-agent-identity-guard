@@ -235,6 +235,12 @@ Use your own authorized credentials and keep secrets outside Git. Use local igno
 
 Proprietary / All Rights Reserved. See [LICENSE](LICENSE) and the prior-license history referenced above.
 
-## Activity-aware risk review (review candidate)
+## Activity-aware risk review (CI-verified candidate, release HOLD)
 
-See [Activity-aware role risk review](docs/ACTIVITY_RISK_REVIEW.md) for the opt-in named-role command, observation coverage, risk ordering and bounded permission probes. This is not a deployed authorization evaluator or a released capability.
+**Prioritize permission exposure without treating inactivity as safety.** The opt-in named-role review collects IAM role-last-used metadata, IAM service last-accessed reports and regional CloudTrail management events. It classifies observed activity as ACTIVE, DORMANT or UNKNOWN and adds a transparent remediation score while retaining the original severity. Critical findings remain P0. Bounded identity, boundary, supplied session and SCP probes and separate IAM simulation evidence do not establish deployed effective permissions.
+
+See [Activity-aware role risk review](docs/ACTIVITY_RISK_REVIEW.md) for invocation, evidence boundaries and permission requirements. The existing static scanner remains unchanged.
+
+January 2, 2027 hosted candidate: [source `5e84b63b`](https://github.com/poojakira/aws-agent-identity-guard/tree/5e84b63b070e2cf7397230ac5ea728ed9b010993), [CI run 53337241219](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/53337241219). Each of Python 3.10, 3.11 and 3.12 passed 290 tests (zero failures, errors or skips). Lint, format, security audit and static-scanner performance gates passed. Tests use controlled/mocked evidence; no live AWS account validation is established.
+
+This is a candidate in [PR #93](https://github.com/poojakira/aws-agent-identity-guard/pull/93), dependent on PR #84. Independent review and authorized live AWS validation remain open.

@@ -44,6 +44,14 @@ In the negative control, lint flags `iam:PassRole` (AIG004 and AIG005) while the
 
 Reproduce with `python -m pytest tests/test_product_workflow.py tests/test_policy_layers.py tests/test_cli_output.py tests/test_enforce_mode.py`. The example changes several permissions at once. Validate each change against intended workloads before rollout to avoid disrupting legitimate tasks.
 
+## Activity-aware triage (January 2, 2027 candidate)
+
+**Preserve exposure; use evidence to order remediation.** A reviewer of a named role may need to distinguish a dormant permission exposure from one associated with recent activity. The opt-in activity review combines IAM last-accessed evidence and regional CloudTrail management-event history, classifies ACTIVE/DORMANT/UNKNOWN and adds priority context from potential escalation signals and reviewer-supplied business impact. No finding is suppressed or downgraded; critical remains P0. Activity is not proof of permission, and DORMANT describes observed scope only. Concrete request probes report bounded supplied-layer evaluation and separate AWS simulation evidence; deployed effective permissions remain UNKNOWN. See [activity review](ACTIVITY_RISK_REVIEW.md).
+
+January 2, 2027 hosted candidate: [source `5e84b63b`](https://github.com/poojakira/aws-agent-identity-guard/tree/5e84b63b070e2cf7397230ac5ea728ed9b010993), [CI run 53337241219](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/53337241219). Each of Python 3.10, 3.11 and 3.12 passed 290 tests (zero failures, errors or skips). Lint, format, security audit and static-scanner performance gates passed. Tests use controlled/mocked evidence; no live AWS account validation is established.
+
+The workflow is a single-role review, not fleet-wide prioritization, and the score is a heuristic without a field-calibrated risk baseline. Release HOLD; independent review and authorized AWS validation remain pending.
+
 ## Requirements
 
 | ID | Requirement | Status |
@@ -53,6 +61,8 @@ Reproduce with `python -m pytest tests/test_product_workflow.py tests/test_polic
 | F3 | Point each finding at the statement that caused it | Met for statement-level rules; policy-level combination rules have no single index |
 | F4 | Machine-readable output for CI | Met: JSON and SARIF 2.1.0; exit codes |
 | F5 | Account for explicit Deny | Supported in the bounded evaluator only. Lint retains the Allow finding. |
+| F6 | Add observed identity activity and immutable severity to triage | CI-verified candidate; live collection not yet verified |
+| F7 | Review supplied policy-layer context without claiming deployed authorization | CI-verified bounded candidate; full authorization remains UNKNOWN |
 | S1 | Never require AWS credentials for static review | Met |
 | S2 | Fail on incomplete scans when asked | Live mode only with `--enforce` |
 
@@ -62,6 +72,7 @@ Reproduce with `python -m pytest tests/test_product_workflow.py tests/test_polic
 | --- | --- | --- | --- |
 | Before/after workflow example and regression test | Users could not see a complete fix cycle | **Shipped (this change)** | Shows remediation value, not just detection |
 | Deny-aware review (PR #84) | False findings on policies with explicit Deny | Separate offline API in this revision | Preserve review signals without assuming deployed access |
+| Activity-aware role triage (PR #93) | Prioritize exposure with observed activity | CI-verified candidate; live pilot pending | Preserve severity and disclose missing context |
 | Suppression with justification | Reviewers need to record accepted risks | Planned | Needed before CI blocking at scale |
 | Organization SCP and deployed boundary evaluation | Static view lacks complete account context | Deferred | Needs real account context |
 | Full effective-permission evaluation | n/a | Out of scope | Review the deployed context in AWS |
@@ -72,6 +83,7 @@ Reproduce with `python -m pytest tests/test_product_workflow.py tests/test_polic
 | --- | --- | --- |
 | Findings on the risky example, before → after | 17 → 0 | Measured, one example |
 | Test suite | 247 passed, 3 skipped (legacy module) | Local, Python 3.12, December 25, 2026 |
+| January 2 candidate test suite | 290 passed per Python 3.10/3.11/3.12 | [Hosted CI run 53337241219](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/53337241219); mocked/controlled tests |
 | False-positive rate on real agent roles | Not measured | Needs a labelled corpus |
 | Review time saved | Not measured | Needs users |
 

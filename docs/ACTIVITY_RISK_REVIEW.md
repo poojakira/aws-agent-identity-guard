@@ -74,8 +74,14 @@ is a transparent heuristic, not a calibrated probability or financial loss.
 
 Exit 1 indicates high/critical static findings or incomplete policy collection.
 Activity collection gaps remain visible in JSON and never downgrade severity.
-Exit 0 does not establish safety. This candidate is not released; hosted CI,
-independent review and an authorized AWS pilot are required.
+Exit 0 does not establish safety. This candidate is not released. Independent
+review and an authorized AWS pilot remain required.
+
+## Verification evidence
+
+January 2, 2027 hosted candidate: [source `5e84b63b`](https://github.com/poojakira/aws-agent-identity-guard/tree/5e84b63b070e2cf7397230ac5ea728ed9b010993), [CI run 53337241219](https://github.com/poojakira/aws-agent-identity-guard/actions/runs/53337241219). Each of Python 3.10, 3.11 and 3.12 passed 290 tests (zero failures, errors or skips). Lint, format, security audit and static-scanner performance gates passed. Tests use controlled/mocked evidence; no live AWS account validation is established.
+
+The performance gate measures the static scanner, not cloud collection latency. The test suite exercises classification, error handling, pagination, identity matching, severity preservation and bounded policy probes. The command reviews one named role; fleet-level ranking and full deployed authorization are not validated.
 
 AWS references:
 - https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_last-accessed.html
