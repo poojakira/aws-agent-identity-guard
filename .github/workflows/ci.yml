@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, security/bounded-policy-layer-evaluation-20261201]
   workflow_dispatch:
 
 # Minimal permissions - no token write access unless explicitly required per job.
