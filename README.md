@@ -234,3 +234,7 @@ Use your own authorized credentials and keep secrets outside Git. Use local igno
 ## License
 
 Proprietary / All Rights Reserved. See [LICENSE](LICENSE) and the prior-license history referenced above.
+
+## Activity-aware risk review (review candidate)
+
+See [Activity-aware role risk review](docs/ACTIVITY_RISK_REVIEW.md) for the opt-in named-role command, observation coverage, risk ordering and bounded permission probes. This is not a deployed authorization evaluator or a released capability.
